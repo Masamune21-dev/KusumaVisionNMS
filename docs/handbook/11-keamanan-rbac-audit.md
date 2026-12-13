@@ -21,7 +21,7 @@ Gerbang per-OLT:
 - `isCentralStaff()` — role admin atau operator.
 - `canEditOltConnection($olt)` — ubah IP/port/SNMP/CLI dan uji koneksi: admin/operator, atau pemilik
   OLT privat (`ManagesOltOwnership::authorizeOltUpdate`/`authorizeOltConnectionTest`); juga gerbang
-  tulis VLAN C-Data.
+  tulis VLAN C-Data dan penyuntingan `sysName` ZTE C300/C320.
 - `canAccessOltSecrets($olt)` — telnet browser (token **dan** daemon proxy) dan isi backup
   running-config: `canManageOlt()` + (admin/operator atau pemilik OLT). Daftar OLT menampilkan tombol
   Telnet hanya bila `serializeOlt().can_telnet` (= gerbang ini) dan Test SNMP hanya bila

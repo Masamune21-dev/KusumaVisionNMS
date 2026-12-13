@@ -2464,7 +2464,11 @@
     },
     "oltdetail": {
         "all_ports_up": "All ports up",
-        "offline_hint": "View per port"
+        "offline_hint": "View per port",
+        "system_name_edit": "Edit sysName",
+        "system_name_format": "1–32 characters. Use letters, digits, dots, underscores, or hyphens. Start and end with a letter or digit.",
+        "system_name_save_hint": "Use Save Config in the OLT list to keep the name after a reboot.",
+        "system_name_apply": "Apply sysName"
     },
     "ftth": {
         "title": "FTTH Routing",

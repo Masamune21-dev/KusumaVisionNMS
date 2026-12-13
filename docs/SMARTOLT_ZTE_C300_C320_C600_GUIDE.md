@@ -444,6 +444,18 @@ Aksi OLT-level (bukan per-ONU): persist running-config ke memori. Tombol **"Save
 
 ZXA10 landing di `#` sehingga `write` langsung jalan. **`write` hanya valid di privileged EXEC `ZXAN#`** — dari mode config C600 menjawab `%Error 140303 Invalid input` (terbukti di registrasi C600 live pertama), jadi skrip yang menyertakan `write` (registrasi C600, deskripsi port) selalu `end` dulu; registrasi C300/C320 tidak menulis `write` sendiri. **C300 config besar bisa hening ~30 detik**; `saveConfig` membaca `readUntilIdle(quiet=75s, cap=120s)` — berhenti hanya saat prompt CLI kembali, bukan patokan output sunyi. Berbeda dari **backup config** (§13) yang menyalin `show running-config` terenkripsi ke DB.
 
+#### Hostname perangkat C300/C320
+
+Di **Ringkasan → System Info**, klik ikon edit di samping `sysName`, isi nama, lalu pilih **Terapkan sysName**. Aksi ini
+tersedia untuk staf pusat dan mitra pemilik OLT. Perangkat memerlukan koneksi Telnet
+dengan kredensial tersimpan dan akses baca SNMP. NMS memeriksa model melalui `sysDescr`, menjalankan
+`hostname <nama>` di mode konfigurasi global, lalu membaca ulang `sysName` melalui SNMP.
+Nama di inventori NMS dikelola lewat form identitas OLT.
+
+Setelah terverifikasi, gunakan **Simpan Config** di daftar OLT untuk menyimpan konfigurasi
+ke memori perangkat, atau gunakan auto-save yang sudah aktif untuk OLT itu. Rujukan sintaks
+ada di bagian Hostname pada [ZTE C300/C320 Command Reference](https://www.scribd.com/doc/295723385/SJ-20130118100307-010-ZXA10-C300-C320-V1-2-5-Optical-Access-Convergence-Equipment-Command-Reference-pdf).
+
 ### 5.8 Profile Management
 
 Katalog profil (ONU type, TCONT, VLAN, IP) di [`SmartOltProfileController`](../app/Http/Controllers/SmartOltProfileController.php) + [`ZteProfileCatalogService`](../app/Services/ZteProfileCatalogService.php); disimpan ke tabel **`smartolt_profiles`** (unique `snmp_olt_id + profile_type + name`, fallback global `snmp_olt_id = null`). Sinkron dari OLT jalankan 4 command `show …` lalu parse & upsert. Route: `smartolt.profiles.{index,store,sync,update,destroy}`, halaman `Pages/SmartOlt/Profiles.vue`.

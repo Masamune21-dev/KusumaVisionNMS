@@ -243,11 +243,21 @@ class OltSnmpClient
     public function systemInfo(SnmpOlt $olt): array
     {
         return [
-            'sys_descr' => $this->get($olt, self::SYS_DESCR),
+            'sys_descr' => $this->systemDescription($olt),
             'sys_object_id' => $this->get($olt, self::SYS_OBJECT_ID),
             'sys_uptime' => $this->get($olt, self::SYS_UPTIME),
-            'sys_name' => $this->get($olt, self::SYS_NAME),
+            'sys_name' => $this->systemName($olt),
         ];
+    }
+
+    public function systemDescription(SnmpOlt $olt): ?string
+    {
+        return $this->get($olt, self::SYS_DESCR);
+    }
+
+    public function systemName(SnmpOlt $olt): ?string
+    {
+        return $this->get($olt, self::SYS_NAME);
     }
 
     public function get(SnmpOlt $olt, string $oid): ?string

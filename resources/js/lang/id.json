@@ -2464,7 +2464,11 @@
     },
     "oltdetail": {
         "all_ports_up": "Semua port up",
-        "offline_hint": "Lihat per port"
+        "offline_hint": "Lihat per port",
+        "system_name_edit": "Edit sysName",
+        "system_name_format": "1–32 karakter. Gunakan huruf, angka, titik, garis bawah, atau tanda hubung. Awali dan akhiri dengan huruf atau angka.",
+        "system_name_save_hint": "Gunakan Simpan Config di daftar OLT agar nama tersimpan setelah reboot.",
+        "system_name_apply": "Terapkan sysName"
     },
     "ftth": {
         "title": "Penjaluran FTTH",

@@ -3,6 +3,14 @@
 // Pesan backend khusus OLT ZTE (C300/C320/C600). EN: lang/en/zte.php.
 return [
     'invalid_interface_param' => 'Parameter interface tidak valid.',
+    'sys_name_cli_required' => 'Simpan konfigurasi Telnet beserta nama pengguna dan password OLT terlebih dahulu.',
+    'sys_name_busy' => 'Hostname OLT sedang diperbarui. Coba lagi setelah proses selesai.',
+    'sys_name_snmp_unavailable' => 'NMS gagal membaca identitas OLT lewat SNMP. Periksa koneksi SNMP dan coba lagi.',
+    'sys_name_model_unsupported' => 'Identitas perangkat yang dibaca lewat SNMP tidak cocok dengan ZTE C300 atau C320.',
+    'sys_name_cli_failed' => 'Perintah hostname gagal lewat Telnet. Periksa akses CLI dan baca ulang sysName sebelum mencoba lagi.',
+    'sys_name_unverified' => 'Perintah hostname sudah dikirim, tetapi SNMP belum mengonfirmasi nama baru. Baca ulang sysName sebelum mencoba lagi.',
+    'sys_name_updated' => 'sysName perangkat terverifikasi sebagai :name.',
+    'sys_name_unchanged' => 'Perangkat sudah memakai sysName :name.',
     'config_save_partial' => 'Simpan konfigurasi selesai dengan indikasi error: ',
     'onu_reboot_partial' => 'Reboot ONU selesai dengan indikasi error: ',
     'onu_deleted' => 'ONU :onu berhasil dihapus dari :interface.',

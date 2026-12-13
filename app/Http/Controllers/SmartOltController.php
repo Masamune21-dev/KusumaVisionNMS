@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ManagesOltOwnership;
+use App\Http\Requests\UpdateOltSystemNameRequest;
 use App\Jobs\CopyOnusToPortJob;
 use App\Jobs\Tr069BulkConfigJob;
 use App\Models\AcsSetting;
@@ -28,6 +29,7 @@ use App\Services\Telegram\TelegramNotifier;
 use App\Services\Zte\C600MgmtPoolService;
 use App\Services\Zte\Epon\ZteEponInventoryService;
 use App\Services\Zte\Epon\ZteEponProvisioningScriptBuilder;
+use App\Services\Zte\OltSystemNameService;
 use App\Services\Zte\OnuPreregisterService;
 use App\Services\Zte\OnuRegistrationService;
 use App\Services\Zte\UnconfiguredOnuDiscovery;
@@ -811,6 +813,19 @@ class SmartOltController extends Controller
         return redirect()
             ->route('smartolt.index')
             ->with('success', __('flash.olt_updated'));
+    }
+
+    public function updateSystemName(UpdateOltSystemNameRequest $request, SnmpOlt $olt, OltSystemNameService $service): RedirectResponse
+    {
+        $this->assertCapability($olt, 'supports_system_name_write');
+        $name = $request->validated('sys_name');
+        $changed = $service->update($olt, $name);
+
+        return redirect()
+            ->route('smartolt.detail', $olt)
+            ->with('success', $changed
+                ? __('zte.sys_name_updated', ['name' => $name])
+                : __('zte.sys_name_unchanged', ['name' => $name]));
     }
 
     public function destroy(Request $request, SnmpOlt $olt): RedirectResponse

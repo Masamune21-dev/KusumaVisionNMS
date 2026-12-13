@@ -1,15 +1,18 @@
 <script setup>
+import IconButton from '@/Components/IconButton.vue';
+import InputError from '@/Components/InputError.vue';
 import OltImage from '@/Components/OltImage.vue';
 import FanStatusCard from '@/Components/SmartOlt/FanStatusCard.vue';
 import OltChassis from '@/Components/SmartOlt/OltChassis.vue';
 import OltPageHeader from '@/Components/SmartOlt/OltPageHeader.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import TextInput from '@/Components/TextInput.vue';
 import { formatDateTime } from '@/lib/datetime';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
-import { ChevronRight, RefreshCw, Server } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { ChevronRight, Pencil, RefreshCw, Server } from '@lucide/vue';
+import { computed, nextTick, ref } from 'vue';
 
 const props = defineProps({
     olt: {
@@ -38,6 +41,33 @@ const onuTotal  = computed(() => props.snapshot.ports.reduce((s, p) => s + (p.on
 const onuOnline = computed(() => props.snapshot.ports.reduce((s, p) => s + (p.online_onu_count ?? 0), 0));
 const hardwareRefreshing = ref(false);
 const hardwareLastRefresh = computed(() => props.cards[0]?.refreshed_at ?? null);
+
+const editingSystemName = ref(false);
+const systemNameEditButton = ref(null);
+const systemNameForm = useForm({ sys_name: '' });
+
+const editSystemName = () => {
+    systemNameForm.sys_name = props.snapshot.system.sys_name ?? '';
+    systemNameForm.clearErrors();
+    editingSystemName.value = true;
+};
+
+const closeSystemNameEditor = async () => {
+    editingSystemName.value = false;
+    await nextTick();
+    systemNameEditButton.value?.$el.focus({ preventScroll: true });
+};
+
+const cancelSystemNameEdit = () => {
+    if (!systemNameForm.processing) closeSystemNameEditor();
+};
+
+const updateSystemName = () => {
+    systemNameForm.put(route('smartolt.system-name.update', props.olt.id), {
+        preserveScroll: true,
+        onSuccess: closeSystemNameEditor,
+    });
+};
 
 const refreshing = ref(false);
 const refresh = () => {
@@ -158,7 +188,49 @@ const formatUptime = (timeticks) => {
                         <dl class="divide-y divide-white/5">
                             <div class="px-6 py-4">
                                 <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">sysName</dt>
-                                <dd class="mt-1 break-words text-sm text-white">{{ snapshot.system.sys_name || '-' }}</dd>
+                                <dd v-if="!editingSystemName" class="mt-1 flex items-center gap-3 text-sm text-white">
+                                    <span class="min-w-0 break-words">{{ snapshot.system.sys_name || '-' }}</span>
+                                    <IconButton
+                                        v-if="!olt.connection_locked && olt.capabilities?.supports_system_name_write"
+                                        ref="systemNameEditButton"
+                                        :title="$t('oltdetail.system_name_edit')"
+                                        variant="primary"
+                                        class="shrink-0"
+                                        @click="editSystemName"
+                                    >
+                                        <Pencil class="h-4 w-4" aria-hidden="true" />
+                                    </IconButton>
+                                </dd>
+                                <dd v-else class="mt-2">
+                                    <form class="max-w-md space-y-2" @submit.prevent="updateSystemName" @keydown.esc.stop.prevent="cancelSystemNameEdit">
+                                        <TextInput
+                                            v-model="systemNameForm.sys_name"
+                                            class="block w-full font-mono"
+                                            aria-label="sysName"
+                                            :aria-invalid="Boolean(systemNameForm.errors.sys_name)"
+                                            :aria-describedby="systemNameForm.errors.sys_name ? 'olt-system-name-format olt-system-name-error' : 'olt-system-name-format'"
+                                            autocomplete="off"
+                                            spellcheck="false"
+                                            maxlength="32"
+                                            :readonly="systemNameForm.processing"
+                                            autofocus
+                                            required
+                                        />
+                                        <p id="olt-system-name-format" class="text-xs text-slate-400">
+                                            {{ $t('oltdetail.system_name_format') }}
+                                        </p>
+                                        <InputError id="olt-system-name-error" :message="systemNameForm.errors.sys_name" />
+                                        <p class="text-xs text-slate-400">{{ $t('oltdetail.system_name_save_hint') }}</p>
+                                        <div class="flex flex-wrap gap-2 pt-1">
+                                            <SecondaryButton :disabled="systemNameForm.processing" @click="cancelSystemNameEdit">
+                                                {{ $t('common.cancel') }}
+                                            </SecondaryButton>
+                                            <PrimaryButton :disabled="systemNameForm.processing">
+                                                {{ $t('oltdetail.system_name_apply') }}
+                                            </PrimaryButton>
+                                        </div>
+                                    </form>
+                                </dd>
                             </div>
                             <div class="px-6 py-4">
                                 <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">sysDescr</dt>

@@ -1,5 +1,16 @@
 # Worklog
 
+## 2026-12-13 — Created — Edit sysName ZTE C300/C320 dari Ringkasan OLT
+
+- Staf pusat dan mitra pemilik OLT dapat mengubah `sysName` dari panel System
+  Info. NMS memeriksa target dan model, menjalankan perubahan lewat Telnet, lalu
+  membaca ulang namanya lewat SNMP sebelum memperbarui Ringkasan.
+- Catat hasilnya di log audit dan gunakan alur Simpan Config atau auto-save
+  untuk mempertahankan nama setelah reboot. Nama inventaris tetap di form OLT.
+- Uji terfokus mencakup izin partner, pembatasan alamat, validasi nama, dan
+  verifikasi dengan simulasi OLT. Chromium memeriksa editor pada desktop dan
+  ponsel dalam bahasa Indonesia dan Inggris.
+
 ## 2026-12-13 — Created — Mapping dan inventaris FTTH
 
 - Tambahkan inventaris OTB/ODC/ODP, port dan topologi perangkat, serta catatan

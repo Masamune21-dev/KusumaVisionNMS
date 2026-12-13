@@ -187,6 +187,11 @@ class SmartOltSupport
         );
     }
 
+    public static function isC300OrC320(string $model): bool
+    {
+        return preg_match('/\bC(?:300|320)\b/i', $model) === 1;
+    }
+
     /**
      * Label teknologi PON milik OLT untuk teks alarm/notifikasi: 'GPON' atau 'EPON'
      * (C-Data EPON & HiOSO EPON → 'EPON'; ZTE & C-Data GPON → 'GPON'). Default 'GPON'.
@@ -297,6 +302,8 @@ class SmartOltSupport
             'supports_onu_toggle' => ! $isC600,
             // Simpan running-config ke memori via CLI `write` (bisa ~30 detik di C300 config besar).
             'supports_config_save' => true,
+            'supports_system_name_write' => $olt !== null && ! $olt->is_demo && ! $isC600
+                && self::isC300OrC320(implode(' ', [$olt->vendor, $olt->name, data_get($olt->last_test_result, 'system.sys_descr')])),
             // Edit deskripsi port PON via CLI `interface … / description …` — jalan di ketiga
             // family ZTE (C300/C320/C600), penamaan interface via gponOltInterface(). Bukan SNMP.
             'supports_port_description_write' => true,

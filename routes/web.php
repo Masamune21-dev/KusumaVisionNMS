@@ -418,6 +418,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/smartolt/{olt}/profiles/{profile}', [SmartOltProfileController::class, 'destroy'])->middleware('olt.config-changed')->name('smartolt.profiles.destroy');
     Route::get('/smartolt/{olt}/edit', [SmartOltController::class, 'edit'])->name('smartolt.edit');
     Route::put('/smartolt/{olt}', [SmartOltController::class, 'update'])->name('smartolt.update');
+    Route::put('/smartolt/{olt}/system-name', [SmartOltController::class, 'updateSystemName'])
+        ->middleware(['role:admin,operator,partner', 'throttle:olt-refresh'])->name('smartolt.system-name.update');
     Route::delete('/smartolt/{olt}', [SmartOltController::class, 'destroy'])->middleware('role:admin,operator,partner')->name('smartolt.destroy');
     Route::post('/smartolt/{olt}/telnet/token', [TelnetSessionController::class, 'token'])->name('smartolt.telnet.token');
     Route::post('/smartolt/{olt}/test', [SmartOltController::class, 'test'])->middleware('throttle:olt-refresh')->name('smartolt.test');
