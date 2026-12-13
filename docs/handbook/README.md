@@ -38,6 +38,8 @@ Handbook ini ditujukan untuk developer/maintainer agar mudah **menambah fitur**,
 | 17 | [C-Data GPON: SNMP walk & inventory](17-cdata-gpon-snmp-walk.md) | Peta OID NSCRTV (FD1608S & FD1601S/FD1602S), inventory ONU via SNMP, CLI enrich, faceplate |
 | 18 | [Docker Appliance](18-docker-appliance.md) | Kemas seluruh stack jadi container, install lengkap di 1 PC (seperti NetNumen), bagikan ke banyak lokasi |
 | 20 | [GenieACS / TR-069](20-genieacs-tr069.md) | Jembatan opsional ke ACS TR-069: pencocokan ONU↔device, penyematan manual, perangkat terhubung, ubah WiFi, izin & keamanan NBI |
+| 21 | [Inventaris FTTH](21-inventaris-ftth.md) | OTB, ODC, ODP, port, dan topologi jalur |
+| 22 | [Kabel FTTH dan splice](22-kabel-splice-ftth.md) | Geometri kabel, penandaan core, titik sambung, dan penelusuran jalur |
 
 ---
 

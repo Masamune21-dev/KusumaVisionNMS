@@ -1,5 +1,23 @@
 # Worklog
 
+## 2026-12-13 — Created — Mapping dan inventaris FTTH
+
+- Tambahkan inventaris OTB/ODC/ODP, port dan topologi perangkat, serta catatan
+  lapangan dengan foto. Peta menampilkan perangkat, catatan, jalur, kabel dan
+  titik sambung dengan saringan tipe objek dan OLT.
+- Tambahkan daftar kabel, penanda core berwarna TIA-598, splice closure,
+  penelusuran jalur, serta pratinjau impor dan ekspor KML/KMZ. API publik
+  menyediakan inventaris dan catatan dengan cakupan yang sama seperti web.
+- Migrasi mempertahankan ID ODP dan tautan ONU. Perubahan skema diuji saat
+  upgrade dari versi sebelumnya dan saat rollback di SQLite dan PostgreSQL.
+  Instalasi lama perlu menjalankan migrasi paket saat memperbarui aplikasi.
+- 1.039 tes Laravel dan 91 tes Vitest lulus. Chromium memeriksa halaman FTTH,
+  pratinjau dan penerapan impor, serta ekspor peta di desktop gelap Indonesia
+  1366 px dan ponsel terang Inggris 360 px. Pint, build, rute, dan i18n lulus.
+- Audit UI menemukan nol pelanggaran keras pada berkas yang berubah. Setelah
+  penambahan halaman, selisih metrik keseluruhan adalah -3 ukuran huruf arbitrer,
+  +67 tombol mentah, +8 backdrop blur, dan +2 berkas di atas 1.000 baris.
+
 ## 2026-11-26 — Fixed: HA7302 tampil 2 port PON, label uplink `GE`/`GigabitEthernet`, kredit & panduan kontribusi
 
 - **Fixed — HA7302 hanya tampil 1 port:** firmware HA7302 punya 2 PON fisik tetapi IF-MIB tidak memuat

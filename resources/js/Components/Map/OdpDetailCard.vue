@@ -146,7 +146,7 @@ const deleteOdp = async () => {
                     >{{ onu.name || onu.interface || `ONU #${onu.onu_id}` }}</span>
                     <span class="block truncate text-[10px] text-slate-500">{{ onu.serial_number || onu.interface || '—' }}</span>
                 </span>
-                <component :is="onu.online ? Wifi : WifiOff" class="mt-0.5 h-3.5 w-3.5 shrink-0" :class="onu.online ? 'text-emerald-400' : 'text-red-400'" />
+                <component :is="onu.online ? Wifi : WifiOff" class="mt-0.5 h-3.5 w-3.5 shrink-0" :class="onu.online ? 'text-emerald-400' : 'text-rose-400'" />
             </div>
         </div>
         <p v-else class="rounded-lg border border-dashed border-white/10 px-2 py-3 text-center text-[11px] text-slate-500">

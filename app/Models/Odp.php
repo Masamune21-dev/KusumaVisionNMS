@@ -2,55 +2,38 @@
 
 namespace App\Models;
 
-use App\Models\Scopes\PartnerOltScope;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class Odp extends Model
+/**
+ * ODP (Optical Distribution Point) — subclass bertipe dari {@see FtthNode}.
+ *
+ * Tetap memakai nama kelas `Odp` supaya ±30 berkas pemakai lama (peta, alarm, API,
+ * registrasi ONU) tidak perlu diubah. Scope `type = odp` menjaga agar query ODP tidak
+ * pernah mengambil ODC/OTB dari tabel yang sama.
+ */
+class Odp extends FtthNode
 {
+    public const TYPE = self::TYPE_ODP;
+
     protected static function booted(): void
     {
-        static::addGlobalScope(new PartnerOltScope);
+        parent::booted();
+
+        static::addGlobalScope('ftth_type', function (Builder $builder) {
+            $builder->where('ftth_nodes.type', self::TYPE);
+        });
+
+        static::creating(function (FtthNode $node) {
+            $node->type = self::TYPE;
+        });
     }
 
-    protected $fillable = [
-        'snmp_olt_id',
-        'name',
-        'slot',
-        'port',
-        'latitude',
-        'longitude',
-        'color',
-        'photo_path',
-        'locked',
-        'notes',
-        'created_by',
-    ];
-
-    protected function casts(): array
-    {
-        return [
-            'slot' => 'integer',
-            'port' => 'integer',
-            'latitude' => 'float',
-            'longitude' => 'float',
-            'locked' => 'boolean',
-        ];
-    }
-
-    public function olt(): BelongsTo
-    {
-        return $this->belongsTo(SnmpOlt::class, 'snmp_olt_id');
-    }
-
-    public function creator(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'created_by');
-    }
-
+    /**
+     * Relasi ONU↔ODP (ONU tidak punya tabel; identitas komposit di `onu_odp_links`).
+     */
     public function links(): HasMany
     {
-        return $this->hasMany(OnuOdpLink::class);
+        return $this->hasMany(OnuOdpLink::class, 'odp_id');
     }
 }

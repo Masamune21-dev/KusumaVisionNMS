@@ -6,6 +6,7 @@ use App\Models\Odp;
 use App\Models\OltPortLabel;
 use App\Models\OnuOdpLink;
 use App\Models\SnmpOlt;
+use App\Services\Ftth\FtthNodeService;
 use App\Services\Odp\OdpPhotoService;
 use App\Services\OnuInventoryService;
 use App\Services\OnuOdpService;
@@ -310,11 +311,11 @@ class OdpController extends Controller
         return response()->file($path, ['Cache-Control' => 'private, max-age=604800']);
     }
 
-    public function destroy(Odp $odp): RedirectResponse
+    public function destroy(Odp $odp, FtthNodeService $nodes): RedirectResponse
     {
-        // Berkas fotonya ikut dibuang supaya tak jadi sampah di storage.
-        $this->photos->delete($odp);
-        $odp->delete();
+        // Lewat service FTTH yang sama dengan OTB/ODC: tautan ke ODC/OTB induk dilepas
+        // dan port induknya kembali "kosong" (dulu tetap "terpakai"); foto ikut dibuang.
+        $nodes->delete($odp);
 
         return back()->with('success', __('flash.odp_deleted'));
     }

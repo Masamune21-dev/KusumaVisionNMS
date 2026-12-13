@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\FtthRecord;
 use App\Models\Odp;
 use App\Models\OnuMapPin;
 use App\Models\OnuOdpLink;
@@ -22,10 +23,12 @@ class OnuMapPageTest extends TestCase
 
     public function test_map_page_renders_pins_and_odps(): void
     {
+        $admin = User::factory()->admin()->create();
+
         $olt = SnmpOlt::create([
-            'name' => 'OLT-C320-PATI',
+            'name' => 'OLT-C320-UJI',
             'vendor' => 'ZTE C320',
-            'ip' => '10.40.0.2',
+            'ip' => '198.51.100.14',
             'snmp_port' => 161,
             'snmp_read_community' => 'public',
             'snmp_version' => 'v2c',
@@ -65,7 +68,16 @@ class OnuMapPageTest extends TestCase
             'longitude' => 111.0,
         ]);
 
-        $this->actingAs(User::factory()->admin()->create())
+        FtthRecord::create([
+            'title' => 'Catatan Jalur A',
+            'latitude' => -6.72,
+            'longitude' => 111.02,
+            'category' => 'ODP',
+            'user_id' => $admin->id,
+            'author_name' => $admin->name,
+        ]);
+
+        $this->actingAs($admin)
             ->get(route('map.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
@@ -80,7 +92,28 @@ class OnuMapPageTest extends TestCase
                 ->where('odps.0.name', 'ODP-01')
                 ->has('odps.0.onus', 1)
                 ->where('odps.0.onus.0.onu_id', 5)
+                ->has('ftth_records', 1)
+                ->where('ftth_records.0.title', 'Catatan Jalur A')
                 ->has('olts', 1)
-                ->where('default_center.lat', -6.7));
+                ->where('default_center.lat', -6.71));
+
+        // Membuka peta dari tombol "Lihat di Peta ONU" catatan FTTH memakai query focus_ftth_id atau focus_ftth
+        $this->actingAs($admin)
+            ->get(route('map.index', ['focus_ftth_id' => 1]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Map/Index')
+                ->where('focus_ftth_id', 1)
+                ->where('default_center.lat', -6.72)
+                ->where('default_center.lng', 111.02));
+
+        $this->actingAs($admin)
+            ->get(route('map.index', ['focus_ftth' => 1]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Map/Index')
+                ->where('focus_ftth_id', 1)
+                ->where('default_center.lat', -6.72)
+                ->where('default_center.lng', 111.02));
     }
 }

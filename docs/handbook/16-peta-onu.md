@@ -331,6 +331,21 @@ bisa mengganti **warna** serta **foto** ODP (lihat bagian Android di bawah).
 keduanya ikut dipusatkan begitu kartunya muncul. Mode penempatan pin memakai `place_*` dengan pola
 yang sama.
 
+## Mapping FTTH dan pertukaran KML/KMZ
+
+Menu **FTTH → Mapping** menampilkan ONU, ODP, OTB, ODC, catatan, kabel, dan titik sambung.
+Gunakan saringan objek atau OLT untuk mempersempit tampilan. Daftar perangkat dan kabel tersedia
+dari menu FTTH. Rincian pengelolaan ada di [Inventaris FTTH](21-inventaris-ftth.md) dan
+[Kabel FTTH dan splice](22-kabel-splice-ftth.md).
+
+- **Ekspor Peta** mengunduh objek yang dapat diakses pengguna. Pilih KMZ untuk paket dengan ikon
+  atau KML untuk berkas XML. Pilihan foto menyertakan tautan thumbnail bertanda tangan.
+- **Impor KML** tersedia bagi admin. Pilih KML/KMZ hingga 8 MB, atur objek yang boleh dibuat,
+  lalu gunakan **Pratinjau** sebelum menekan **Terapkan**. Pencocokan memakai identitas dari ekspor
+  NMS serta nama atau serial yang tersedia pada data pengguna.
+- Ekspor dengan foto menghasilkan tautan yang dapat dibuka selama masa berlakunya. Bagikan
+  berkas berfoto hanya kepada penerima yang berhak.
+
 ## Peta & ODP di aplikasi Android (`mobile/`)
 
 Ditambahkan 29 Jul 2026 (APK 1.3.0+17). Navigasi bawah dirombak jadi

@@ -6,10 +6,16 @@ use App\Http\Controllers\CDataGponPortController;
 use App\Http\Controllers\CDataOltController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardSearchController;
+use App\Http\Controllers\FtthCableController;
+use App\Http\Controllers\FtthNodeController;
+use App\Http\Controllers\FtthRecordController;
 use App\Http\Controllers\GenieacsController;
 use App\Http\Controllers\HiosoOltController;
 use App\Http\Controllers\HsgqOltController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\MapCableController;
+use App\Http\Controllers\MapKmlController;
+use App\Http\Controllers\MapSpliceController;
 use App\Http\Controllers\NotificationsController;
 use App\Http\Controllers\OdpController;
 use App\Http\Controllers\OltConfigAutosaveController;
@@ -26,6 +32,9 @@ use App\Http\Controllers\SmartOltProfileController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Controllers\TelnetSessionController;
 use App\Http\Controllers\UserController;
+use App\Http\Middleware\BlockDemoWrites;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -34,14 +43,16 @@ Route::get('/healthz', function () {
     $dbOk = false;
     $redisOk = false;
     try {
-        \Illuminate\Support\Facades\DB::connection()->getPdo();
+        DB::connection()->getPdo();
         $dbOk = true;
-    } catch (\Throwable) {}
+    } catch (Throwable) {
+    }
 
     try {
-        \Illuminate\Support\Facades\Redis::connection()->ping();
+        Redis::connection()->ping();
         $redisOk = true;
-    } catch (\Throwable) {}
+    } catch (Throwable) {
+    }
 
     $healthy = $dbOk && $redisOk;
 
@@ -74,6 +85,17 @@ Route::post('/locale', [LocaleController::class, 'update'])->name('locale.update
 Route::post('/telegram/webhook/{bot?}', [TelegramWebhookController::class, 'handle'])
     ->whereNumber('bot')
     ->name('telegram.webhook');
+
+// Foto dokumentasi untuk balon Placemark KML/KMZ. Google Earth hanya menerima **URL
+// eksternal** di dalam `<description>` (path relatif di dalam KMZ ditolak: "Only external
+// images are currently supported in feature descriptions"), jadi fotonya disajikan lewat
+// rute publik **bertanda tangan** — tanpa login, tapi URL-nya tak bisa ditebak dan kedaluwarsa.
+// Berkasnya thumbnail hasil `KmlPhotoBundler` (640 px WebP), bukan foto asli.
+Route::get('/map/kml/foto/{kind}/{id}', [MapKmlController::class, 'photo'])
+    ->middleware('signed')
+    ->whereIn('kind', ['odp', 'otb', 'odc', 'catatan'])
+    ->whereNumber('id')
+    ->name('map.kml.photo');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -215,12 +237,58 @@ Route::middleware('auth')->group(function () {
     // Peta ONU — sebaran pin ONU pelanggan lintas-OLT (Leaflet + tile Google keyless).
     Route::get('/map', [OnuMapController::class, 'index'])->name('map.index');
     Route::post('/map/resolve-link', [OnuMapController::class, 'resolveLink'])->name('map.resolve-link');
+    // Ekspor & impor Peta ONU dalam format KML (Google Earth/My Maps). Ekspor boleh untuk
+    // semua pengguna (isinya sama dengan peta yang mereka lihat); impor = penulisan massal,
+    // jadi dibatasi admin dan diblokir untuk akun demo.
+    Route::get('/map/kml/export', [MapKmlController::class, 'export'])->name('map.export.kml');
+    Route::middleware(['role:admin', BlockDemoWrites::class])->group(function () {
+        Route::post('/map/kml/preview', [MapKmlController::class, 'preview'])->name('map.kml.preview');
+        Route::post('/map/kml/import', [MapKmlController::class, 'import'])->name('map.kml.import');
+    });
+
     Route::post('/map/pins', [OnuMapController::class, 'store'])->name('map.pins.store');
     Route::put('/map/pins/{pin}', [OnuMapController::class, 'update'])->name('map.pins.update');
     Route::delete('/map/pins/{pin}', [OnuMapController::class, 'destroy'])->name('map.pins.destroy');
     Route::post('/map/pins/{pin}/reboot', [OnuMapController::class, 'rebootPin'])->name('map.pins.reboot');
     Route::post('/map/pins/{pin}/rename', [OnuMapController::class, 'renamePin'])->name('map.pins.rename');
-    // ODP (Optical Distribution Point) — pin ODP di peta + relasi ONU↔ODP.
+    // Kabel FTTH bergeometri — rute kabel fisik (feeder/distribution/drop) di peta.
+    // Baca detail untuk semua pengguna peta; tulis = peran lapangan, bukan akun demo.
+    Route::get('/map/cables/{cable}', [MapCableController::class, 'show'])->whereNumber('cable')->name('map.cables.show');
+    // Konektivitas kabel (ujung perangkat, tautan topologi, dan titik temu per core).
+    Route::get('/map/cables/{cable}/connectivity', [MapCableController::class, 'connectivity'])
+        ->whereNumber('cable')->name('map.cables.connectivity');
+    // Telusur satu core dari PON OLT sampai ONU (rantai hulu–hilir).
+    Route::get('/map/cables/{cable}/trace', [MapCableController::class, 'trace'])
+        ->whereNumber('cable')->name('map.cables.trace');
+    // Kandidat pelanggan untuk ditautkan ke sebuah core (ONU di ODP ujung + pin peta).
+    Route::get('/map/cables/{cable}/customers', [MapCableController::class, 'customers'])
+        ->whereNumber('cable')->name('map.cables.customers');
+    // Foto dokumentasi titik temu — ber-auth (bukan /storage publik), scope partner berlaku.
+    Route::get('/map/splices/{splice}/photo', [MapSpliceController::class, 'photo'])
+        ->whereNumber('splice')->name('map.splices.photo');
+    Route::middleware(['role:admin,operator,partner', BlockDemoWrites::class])->group(function () {
+        Route::post('/map/cables', [MapCableController::class, 'store'])->name('map.cables.store');
+        Route::match(['put', 'patch'], '/map/cables/{cable}', [MapCableController::class, 'update'])
+            ->whereNumber('cable')->name('map.cables.update');
+        Route::delete('/map/cables/{cable}', [MapCableController::class, 'destroy'])
+            ->whereNumber('cable')->name('map.cables.destroy');
+        // Tandai core terpakai/dibooking (atau kosongkan) dari kartu kabel.
+        Route::post('/map/cables/{cable}/cores', [MapCableController::class, 'markCore'])
+            ->whereNumber('cable')->name('map.cables.cores.mark');
+
+        // Titik temu fiber: kabel ↔ kabel, atau kabel ↔ port OTB/ODC/ODP. Opsional sekaligus
+        // membuat catatan FTTH di titik itu supaya sambungan & riwayat lapangan saling tertaut.
+        Route::post('/map/splices', [MapSpliceController::class, 'store'])->name('map.splices.store');
+        Route::match(['put', 'patch'], '/map/splices/{splice}', [MapSpliceController::class, 'update'])
+            ->whereNumber('splice')->name('map.splices.update');
+        Route::delete('/map/splices/{splice}', [MapSpliceController::class, 'destroy'])
+            ->whereNumber('splice')->name('map.splices.destroy');
+        Route::post('/map/splices/{splice}/photo', [MapSpliceController::class, 'storePhoto'])
+            ->whereNumber('splice')->name('map.splices.photo.store');
+        Route::delete('/map/splices/{splice}/photo', [MapSpliceController::class, 'destroyPhoto'])
+            ->whereNumber('splice')->name('map.splices.photo.destroy');
+    });
+
     Route::post('/map/odps', [OdpController::class, 'store'])->name('map.odps.store');
     Route::put('/map/odps/{odp}', [OdpController::class, 'update'])->name('map.odps.update');
     Route::delete('/map/odps/{odp}', [OdpController::class, 'destroy'])->name('map.odps.destroy');
@@ -273,6 +341,49 @@ Route::middleware('auth')->group(function () {
     // penanda menu aktif `map.*` milik Peta ONU tidak ikut menyala.
     Route::get('/odp', [OdpController::class, 'index'])->name('odp.index');
     Route::get('/odp/{odp}/onus', [OdpController::class, 'onus'])->name('odp.onus');
+    // Inventaris FTTH — OTB & ODC. Satu tabel node bertipe dengan ODP; halaman detail
+    // generik `ftth.show` dipakai ketiganya. Rute tulis dibatasi peran & demo.
+    // Daftar kabel FTTH bergeometri — melengkapi peta: peta untuk menggambar, halaman ini
+    // untuk membaca panjang, isi core, dan perangkat yang dilayani.
+    Route::get('/kabel', [FtthCableController::class, 'index'])->name('cables.index');
+    Route::get('/otb', [FtthNodeController::class, 'index'])->defaults('type', 'otb')->name('otb.index');
+    Route::get('/odc', [FtthNodeController::class, 'index'])->defaults('type', 'odc')->name('odc.index');
+    Route::get('/ftth/{node}', [FtthNodeController::class, 'show'])->whereNumber('node')->name('ftth.show');
+    Route::get('/ftth/{node}/trace', [FtthNodeController::class, 'trace'])->whereNumber('node')->name('ftth.trace');
+    Route::get('/ftth/{node}/children', [FtthNodeController::class, 'children'])->whereNumber('node')->name('ftth.children.index');
+    Route::get('/ftth/{node}/photo', [FtthNodeController::class, 'photo'])->whereNumber('node')->name('ftth.photo');
+
+    Route::middleware(['role:admin,operator,partner', BlockDemoWrites::class])->group(function () {
+        Route::post('/otb', [FtthNodeController::class, 'store'])->defaults('type', 'otb')->name('otb.store');
+        Route::post('/odc', [FtthNodeController::class, 'store'])->defaults('type', 'odc')->name('odc.store');
+        Route::match(['put', 'patch'], '/ftth/{node}', [FtthNodeController::class, 'update'])->whereNumber('node')->name('ftth.update');
+        Route::delete('/ftth/{node}', [FtthNodeController::class, 'destroy'])->whereNumber('node')->name('ftth.destroy');
+        Route::put('/ftth/{node}/ports/{port}', [FtthNodeController::class, 'updatePort'])
+            ->whereNumber(['node', 'port'])->name('ftth.ports.update');
+        Route::post('/ftth/{node}/children', [FtthNodeController::class, 'storeChild'])->whereNumber('node')->name('ftth.children.store');
+        Route::delete('/ftth/links/{link}', [FtthNodeController::class, 'destroyChild'])->whereNumber('link')->name('ftth.links.destroy');
+        Route::post('/ftth/{node}/photo', [FtthNodeController::class, 'storePhoto'])->whereNumber('node')->name('ftth.photo.store');
+        Route::delete('/ftth/{node}/photo', [FtthNodeController::class, 'destroyPhoto'])->whereNumber('node')->name('ftth.photo.destroy');
+        // Warna pin perangkat (OTB/ODC/ODP) — satu perangkat, tanpa semantik "se-PON-port" milik ODP.
+        Route::post('/ftth/{node}/color', [FtthNodeController::class, 'color'])->whereNumber('node')->name('ftth.color');
+    });
+
+    // Pencatatan Penjaluran FTTH (lapangan)
+    Route::get('/ftth-records', [FtthRecordController::class, 'index'])->name('ftth-records.index');
+    Route::post('/ftth-records', [FtthRecordController::class, 'store'])
+        ->middleware(BlockDemoWrites::class)
+        ->name('ftth-records.store');
+    Route::match(['put', 'post'], '/ftth-records/{record}', [FtthRecordController::class, 'update'])
+        ->middleware(BlockDemoWrites::class)
+        ->whereNumber('record')
+        ->name('ftth-records.update');
+    Route::delete('/ftth-records/{record}', [FtthRecordController::class, 'destroy'])
+        ->middleware(BlockDemoWrites::class)
+        ->whereNumber('record')
+        ->name('ftth-records.destroy');
+    Route::get('/ftth-records/{record}/photo', [FtthRecordController::class, 'photo'])
+        ->whereNumber('record')
+        ->name('ftth-records.photo');
     Route::get('/smartolt/{olt}/detail', [SmartOltController::class, 'detail'])->name('smartolt.detail');
     Route::post('/smartolt/{olt}/hardware/refresh', [SmartOltController::class, 'refreshHardware'])->name('smartolt.hardware.refresh');
     // Fase baca-saja: fan dibaca dari SNMP (C300/C320) atau CLI `show fan` (C600) lalu disimpan.

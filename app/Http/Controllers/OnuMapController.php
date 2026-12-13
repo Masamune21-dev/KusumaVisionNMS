@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FtthNode;
 use App\Models\Odp;
 use App\Models\OnuMapPin;
 use App\Models\SnmpOlt;
@@ -11,6 +12,7 @@ use App\Services\Hioso\HiosoEponSnmpService;
 use App\Services\Hsgq\HsgqWebService;
 use App\Services\Map\OnuMapPayloadService;
 use App\Services\ZteRemoteOnuService;
+use App\Support\FiberColors;
 use App\Support\OdpColors;
 use App\Support\SmartOltSupport;
 use App\Support\ZteEpon;
@@ -54,14 +56,59 @@ class OnuMapController extends Controller
             : null;
 
         // Fokus ke pin ODP tertentu (link "koordinat" dari halaman ODP).
-        $focusOdpId = (int) request()->query('focus_odp', 0);
+        $focusOdpId = (int) (request()->query('focus_odp_id') ?: request()->query('focus_odp', 0));
         $focusOdp = $focusOdpId > 0
             ? $odps->first(fn (Odp $o) => $o->id === $focusOdpId)
+            : null;
+
+        // Node FTTH bertipe (OTB/ODC/ODP) + garis jalur antarperangkat. Dibungkus closure
+        // agar partial reload `only: ['pins']` tidak menghitungnya.
+        // ODP tetap punya payload sendiri (`odps`); di sini hanya OTB/ODC supaya
+        // titik ODP tidak terhitung dua kali di `defaultCenter`.
+        $nodes = FtthNode::query()
+            ->whereIn('type', ['otb', 'odc'])
+            ->withCount(['ports as used_ports_count' => fn ($query) => $query->where('status', 'used')])
+            ->orderBy('name')
+            ->get();
+        $nodesPayload = fn () => $this->payload->nodes($nodes, $olts);
+        $nodeLinksPayload = fn () => $this->payload->nodeLinks($nodes);
+
+        // Kabel FTTH bergeometri (rute kabel fisik). Closure juga — partial reload pin tak perlu
+        // menghitung geometri semua kabel.
+        $cablesPayload = fn () => $this->payload->cables($olts);
+        // Titik temu fiber (closure/patch) — penanda di peta + tooltip ujung sambungan.
+        $splicesPayload = fn () => $this->payload->splices();
+
+        // Fokus ke node FTTH tertentu (tombol "Buka di Peta" dari halaman detail).
+        $focusNodeId = (int) (request()->query('focus_node_id') ?: request()->query('focus_node', 0));
+        $focusNode = $focusNodeId > 0
+            ? $nodes->first(fn (FtthNode $node) => $node->id === $focusNodeId)
+            : null;
+
+        // Fokus ke kabel tertentu (tombol «Lihat di peta» dari halaman Kabel): peta dibuka di
+        // tengah rute kabel itu, kartunya langsung terbuka.
+        $focusCableId = (int) (request()->query('focus_cable_id') ?: request()->query('focus_cable', 0));
+        $focusCable = $focusCableId > 0
+            ? $this->payload->cables($olts)->first(fn (array $cable) => (int) $cable['id'] === $focusCableId)
+            : null;
+
+        // Catatan penjaluran FTTH dengan titik koordinat
+        $ftthRecords = $this->payload->ftthRecords($olts, apiPhotoUrls: false);
+
+        // Fokus ke catatan FTTH tertentu
+        $focusFtthId = (int) (request()->query('focus_ftth_id') ?: request()->query('focus_ftth', 0));
+        $focusFtth = $focusFtthId > 0
+            ? $ftthRecords->first(fn (array $r) => $r['id'] === $focusFtthId)
             : null;
 
         return Inertia::render('Map/Index', [
             'pins' => $pins,
             'odps' => $odpsPayload,
+            'ftth_nodes' => $nodesPayload,
+            'ftth_node_links' => $nodeLinksPayload,
+            'ftth_cables' => $cablesPayload,
+            'ftth_splices' => $splicesPayload,
+            'ftth_records' => $ftthRecords,
             'olts' => $olts->map(fn (SnmpOlt $olt) => [
                 'id' => $olt->id,
                 'name' => $olt->name,
@@ -74,20 +121,54 @@ class OnuMapController extends Controller
             'default_center' => match (true) {
                 $focusPin !== null => ['lat' => $focusPin['latitude'], 'lng' => $focusPin['longitude'], 'zoom' => 17],
                 $focusOdp !== null => ['lat' => (float) $focusOdp->latitude, 'lng' => (float) $focusOdp->longitude, 'zoom' => 17],
-                default => $this->payload->defaultCenter($pins->all()),
+                $focusNode !== null && $focusNode->latitude !== null && $focusNode->longitude !== null => ['lat' => (float) $focusNode->latitude, 'lng' => (float) $focusNode->longitude, 'zoom' => 17],
+                $focusFtth !== null => ['lat' => (float) $focusFtth['latitude'], 'lng' => (float) $focusFtth['longitude'], 'zoom' => 17],
+                $focusCable !== null && ! empty($focusCable['geometry']) => [
+                    'lat' => (float) $focusCable['geometry'][intdiv(count($focusCable['geometry']), 2)][1],
+                    'lng' => (float) $focusCable['geometry'][intdiv(count($focusCable['geometry']), 2)][0],
+                    'zoom' => 15,
+                ],
+                default => $this->payload->defaultCenter(
+                    $pins->concat($ftthRecords->map(fn (array $r) => [
+                        'latitude' => $r['latitude'],
+                        'longitude' => $r['longitude'],
+                    ]))->all()
+                ),
             },
             'placement' => $this->placementFromRequest(),
             'focus_pin_id' => $focusPin['id'] ?? null,
             'focus_odp_id' => $focusOdp?->id,
+            'focus_node_id' => $focusNode?->id,
+            'focus_ftth_id' => $focusFtth['id'] ?? null,
+            'focus_cable_id' => $focusCable['id'] ?? null,
+            // Dibuka dari halaman Kabel («Gambar kabel baru») → peta langsung mode gambar.
+            'start_cable_draw' => request()->boolean('draw_cable'),
             // Palet warna pin ODP (sumber kebenaran App\Support\OdpColors) untuk modal warna.
             'odp_color_palette' => OdpColors::PALETTE,
+            // Kode warna serat standar (TIA-598) untuk pemilih warna kabel.
+            'fiber_palette' => FiberColors::palette(),
             'odp_color_default' => OdpColors::DEFAULT,
+            // Impor KML = penulisan massal → hanya admin (rute `map.kml.*` bergerbang `role:admin`).
+            'can_import_kml' => (bool) request()->user()?->isAdmin(),
+            // Menggambar/mengubah kabel = penulisan koordinat massal → peran lapangan, bukan demo.
+            // Sama dengan gerbang rute `map.cables.*` di routes/web.php.
+            'can_draw_cables' => (function (): bool {
+                $user = request()->user();
+
+                return $user !== null
+                    && ! $user->isDemo()
+                    && ($user->isAdmin() || $user->isOperator() || $user->isPartner());
+            })(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validatePin($request);
+
+        // `exists` di validasi tak kena PartnerOltScope — OLT tujuan wajib dicari lewat model
+        // ter-scope (sama seperti ODP), kalau tidak pin bisa disisipkan ke OLT tenant lain.
+        SnmpOlt::query()->findOrFail($data['snmp_olt_id']);
 
         OnuMapPin::query()->updateOrCreate(
             [

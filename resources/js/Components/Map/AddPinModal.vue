@@ -14,15 +14,23 @@ const props = defineProps({
     show: { type: Boolean, default: false },
     olts: { type: Array, default: () => [] },
     onus: { type: Array, default: () => [] },
+    // Perangkat FTTH (OTB/ODC/ODP) untuk menautkan catatan penjaluran.
+    nodes: { type: Array, default: () => [] },
     coords: { type: Object, default: null }, // {lat,lng} dari klik peta
     preset: { type: Object, default: null }, // {snmp_olt_id,slot,port,onu_id} dari Port ONUs
     loading: { type: Boolean, default: false }, // daftar ONU masih diambil (prop optional)
+    // Peran yang boleh menambah perangkat FTTH (rute `otb.store`/`odc.store` = admin/operator/partner).
+    canAddNode: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['close', 'saved']);
 
-// Jenis pin yang dibuat: 'onu' (default) atau 'odp'.
+// Jenis pin yang dibuat: onu, odp, otb, odc, atau catatan penjaluran (ftth).
 const pinType = ref('onu');
+
+// Kategori catatan penjaluran — kunci sama dengan FtthRecord::CATEGORIES di server;
+// labelnya diterjemahkan lewat `ftthnode.record_cat_*`.
+const RECORD_CATEGORIES = ['tarik_kabel', 'sambungan', 'tiang_odp', 'perbaikan', 'lainnya'];
 
 const form = useForm({
     snmp_olt_id: '',
@@ -47,6 +55,28 @@ const odpForm = useForm({
     latitude: '',
     longitude: '',
     notes: '',
+});
+
+// Form OTB/ODC — nama, OLT acuan, PON port, kapasitas port, koordinat.
+const nodeForm = useForm({
+    snmp_olt_id: '',
+    port: '',
+    name: '',
+    port_count: '',
+    latitude: '',
+    longitude: '',
+    notes: '',
+});
+
+// Form catatan penjaluran FTTH — judul, kategori, keterangan, tautan perangkat.
+const recordForm = useForm({
+    title: '',
+    category: 'tarik_kabel',
+    description: '',
+    address: '',
+    ftth_node_id: '',
+    latitude: '',
+    longitude: '',
 });
 
 const search = ref('');
@@ -123,6 +153,25 @@ const odpPortOptions = computed(() => {
     return [...set.values()].sort((a, b) => a.slot - b.slot || a.port - b.port);
 });
 
+// --- port PON untuk OTB/ODC (dropdown yang sama dengan ODP) ---
+const nodeScopedOnus = computed(() =>
+    nodeForm.snmp_olt_id ? props.onus.filter((o) => o.olt_id === Number(nodeForm.snmp_olt_id)) : [],
+);
+
+const nodePortOptions = computed(() => {
+    const set = new Map();
+    for (const onu of nodeScopedOnus.value) {
+        set.set(`${onu.slot}/${onu.port}`, { slot: onu.slot, port: onu.port });
+    }
+    return [...set.values()].sort((a, b) => a.slot - b.slot || a.port - b.port);
+});
+
+// OTB boleh tanpa OLT (sumber fiber per port), ODC wajib punya OLT acuan.
+const nodeNeedsOlt = computed(() => pinType.value === 'odc');
+
+// Pilihan perangkat untuk menautkan catatan penjaluran (opsional).
+const nodeOptions = computed(() => props.nodes);
+
 const onOdpOltChange = () => {
     odpForm.port = '';
 };
@@ -170,6 +219,61 @@ watch(
     },
 );
 
+// Pilihan jenis pin di kepala modal. OTB/ODC hanya untuk peran yang boleh menulis
+// perangkat FTTH (`canAddNode`); Penjaluran tersedia untuk semua staf yang bisa membuka peta.
+const PIN_TYPES = computed(() => [
+    { key: 'onu', label: 'map.type_onu', active: 'bg-cyan-500/20 text-cyan-200' },
+    { key: 'odp', label: 'map.type_odp', active: 'bg-amber-500/20 text-amber-200' },
+    ...(props.canAddNode
+        ? [
+            { key: 'otb', label: 'map.type_otb', active: 'bg-cyan-500/20 text-cyan-200' },
+            { key: 'odc', label: 'map.type_odc', active: 'bg-indigo-500/20 text-indigo-200' },
+        ]
+        : []),
+    { key: 'ftth', label: 'map.type_ftth', active: 'bg-violet-500/20 text-violet-200' },
+]);
+
+const modalTitle = computed(() => ({
+    onu: 'map.modal_title',
+    odp: 'map.odp_modal_title',
+    otb: 'map.otb_modal_title',
+    odc: 'map.odc_modal_title',
+    ftth: 'map.ftth_modal_title',
+}[pinType.value]));
+
+const modalIconClass = computed(() => ({
+    onu: 'text-cyan-400',
+    odp: 'text-amber-400',
+    otb: 'text-cyan-400',
+    odc: 'text-indigo-400',
+    ftth: 'text-violet-400',
+}[pinType.value]));
+
+const isNodeType = computed(() => pinType.value === 'otb' || pinType.value === 'odc');
+
+const submitLabel = computed(() => ({
+    onu: 'map.save_pin',
+    odp: 'map.save_odp',
+    otb: 'map.save_otb',
+    odc: 'map.save_odc',
+    ftth: 'map.save_ftth',
+}[pinType.value]));
+
+const submitDisabled = computed(() => ({
+    onu: !canSubmit || form.processing,
+    odp: !canSubmitOdp || odpForm.processing,
+    otb: !canSubmitNode.value || nodeForm.processing,
+    odc: !canSubmitNode.value || nodeForm.processing,
+    ftth: !canSubmitRecord.value || recordForm.processing,
+}[pinType.value]));
+
+const onSubmit = () => {
+    if (pinType.value === 'onu') submit();
+    else if (pinType.value === 'odp') submitOdp();
+    else if (isNodeType.value) submitNode();
+    else submitRecord();
+};
+
 // Inisialisasi saat modal dibuka: isi koordinat + preset ONU (mode placement).
 watch(
     () => props.show,
@@ -179,14 +283,24 @@ watch(
         form.clearErrors();
         odpForm.reset();
         odpForm.clearErrors();
+        nodeForm.reset();
+        nodeForm.clearErrors();
+        recordForm.reset();
+        recordForm.clearErrors();
         search.value = '';
         // Preset dari Port ONUs = selalu pin ONU; klik peta biasa boleh pilih jenis.
         pinType.value = 'onu';
         if (props.coords) {
-            form.latitude = props.coords.lat.toFixed(7);
-            form.longitude = props.coords.lng.toFixed(7);
-            odpForm.latitude = props.coords.lat.toFixed(7);
-            odpForm.longitude = props.coords.lng.toFixed(7);
+            const lat = props.coords.lat.toFixed(7);
+            const lng = props.coords.lng.toFixed(7);
+            form.latitude = lat;
+            form.longitude = lng;
+            odpForm.latitude = lat;
+            odpForm.longitude = lng;
+            nodeForm.latitude = lat;
+            nodeForm.longitude = lng;
+            recordForm.latitude = lat;
+            recordForm.longitude = lng;
         }
         if (props.preset) applyPreset(props.preset);
     },
@@ -199,6 +313,61 @@ const canSubmit = computed(
 const canSubmitOdp = computed(
     () => odpForm.snmp_olt_id && odpForm.name.trim() !== '' && odpForm.latitude !== '' && odpForm.longitude !== '',
 );
+
+// OTB: OLT opsional (sumber fiber per port). ODC: OLT + PON port wajib.
+// Keduanya wajib nama + kapasitas port.
+const canSubmitNode = computed(() => {
+    if (!nodeForm.name.trim()) return false;
+    if (!nodeForm.port_count || Number(nodeForm.port_count) < 1) return false;
+    if (nodeNeedsOlt.value && (!nodeForm.snmp_olt_id || !nodeForm.port)) return false;
+
+    return nodeForm.latitude !== '' && nodeForm.longitude !== '';
+});
+
+const canSubmitRecord = computed(
+    () => recordForm.title.trim() !== '' && recordForm.latitude !== '' && recordForm.longitude !== '',
+);
+
+// "slot/port" → {slot, port} numerik; kosong → keduanya null.
+const splitPort = (value) => {
+    if (!value) return { slot: null, port: null };
+    const [slot, port] = String(value).split('/');
+
+    return {
+        slot: slot !== '' && slot != null ? Number(slot) : null,
+        port: port != null && port !== '' ? Number(port) : null,
+    };
+};
+
+const submitNode = () => {
+    const { slot, port } = splitPort(nodeForm.port);
+
+    nodeForm
+        .transform((data) => ({
+            ...data,
+            slot,
+            port,
+            // Penanda asal: server kembali ke peta, bukan ke halaman detail perangkat.
+            from_map: true,
+        }))
+        .post(route(pinType.value === 'otb' ? 'otb.store' : 'odc.store'), {
+            preserveScroll: true,
+            onSuccess: () => emit('saved'),
+        });
+};
+
+const submitRecord = () => {
+    recordForm
+        .transform((data) => ({
+            ...data,
+            ftth_node_id: data.ftth_node_id !== '' ? Number(data.ftth_node_id) : null,
+            from_map: true,
+        }))
+        .post(route('ftth-records.store'), {
+            preserveScroll: true,
+            onSuccess: () => emit('saved'),
+        });
+};
 
 const submitOdp = () => {
     // form.port menyimpan "slot/port" → split jadi slot+port numerik untuk backend.
@@ -237,27 +406,21 @@ const submit = () => {
     <Modal :show="show" max-width="2xl" @close="emit('close')">
         <div class="p-6">
             <div class="mb-4 flex items-center gap-2">
-                <MapPin class="h-5 w-5" :class="pinType === 'odp' ? 'text-amber-400' : 'text-cyan-400'" />
-                <h3 class="text-lg font-semibold text-white">{{ pinType === 'odp' ? $t('map.odp_modal_title') : $t('map.modal_title') }}</h3>
+                <MapPin class="h-5 w-5" :class="modalIconClass" />
+                <h3 class="text-lg font-semibold text-white">{{ $t(modalTitle) }}</h3>
             </div>
 
             <!-- Toggle jenis pin (disembunyikan saat preset dari Port ONUs = selalu ONU) -->
-            <div v-if="!preset" class="mb-4 inline-flex rounded-lg border border-white/10 bg-white/5 p-0.5 text-sm">
+            <div v-if="!preset" class="mb-4 flex flex-wrap gap-1 rounded-lg border border-white/10 bg-white/5 p-0.5 text-sm">
                 <button
+                    v-for="option in PIN_TYPES"
+                    :key="option.key"
                     type="button"
-                    class="rounded-md px-4 py-1.5 font-medium transition"
-                    :class="pinType === 'onu' ? 'bg-cyan-500/20 text-cyan-200' : 'text-slate-400 hover:text-slate-200'"
-                    @click="pinType = 'onu'"
+                    class="rounded-md px-3 py-1.5 font-medium transition"
+                    :class="pinType === option.key ? option.active : 'text-slate-400 hover:text-slate-200'"
+                    @click="pinType = option.key"
                 >
-                    {{ $t('map.type_onu') }}
-                </button>
-                <button
-                    type="button"
-                    class="rounded-md px-4 py-1.5 font-medium transition"
-                    :class="pinType === 'odp' ? 'bg-amber-500/20 text-amber-200' : 'text-slate-400 hover:text-slate-200'"
-                    @click="pinType = 'odp'"
-                >
-                    {{ $t('map.type_odp') }}
+                    {{ $t(option.label) }}
                 </button>
             </div>
 
@@ -373,7 +536,7 @@ const submit = () => {
             </template>
 
             <!-- ===== Mode ODP ===== -->
-            <template v-else>
+            <template v-else-if="pinType === 'odp'">
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                         <InputLabel value="OLT" />
@@ -420,10 +583,119 @@ const submit = () => {
                 </div>
             </template>
 
+            <!-- ===== Mode OTB / ODC ===== -->
+            <template v-else-if="isNodeType">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <InputLabel value="OLT" />
+                        <select v-model="nodeForm.snmp_olt_id" class="kv-input mt-1 w-full" @change="nodeForm.port = ''">
+                            <option value="">{{ nodeNeedsOlt ? $t('map.pick_olt') : $t('map.olt_optional') }}</option>
+                            <option v-for="olt in olts" :key="olt.id" :value="olt.id">{{ olt.name }}</option>
+                        </select>
+                        <InputError :message="nodeForm.errors.snmp_olt_id" class="mt-1" />
+                    </div>
+                    <div>
+                        <InputLabel :value="$t('map.pon_port_label')" />
+                        <select v-model="nodeForm.port" class="kv-input mt-1 w-full" :disabled="!nodeForm.snmp_olt_id">
+                            <option value="">{{ $t('map.pick_port') }}</option>
+                            <option v-for="p in nodePortOptions" :key="`${p.slot}/${p.port}`" :value="`${p.slot}/${p.port}`">{{ p.slot }}/{{ p.port }}</option>
+                        </select>
+                        <p class="mt-1 text-xs text-slate-500">{{ pinType === 'otb' ? $t('map.otb_port_hint') : $t('map.odc_port_hint') }}</p>
+                        <InputError :message="nodeForm.errors.port" class="mt-1" />
+                    </div>
+                </div>
+
+                <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div class="sm:col-span-2">
+                        <InputLabel :value="$t('map.node_name_label')" />
+                        <TextInput v-model="nodeForm.name" type="text" maxlength="128" class="mt-1 w-full" :placeholder="$t('map.node_name_placeholder')" />
+                        <InputError :message="nodeForm.errors.name" class="mt-1" />
+                    </div>
+                    <div>
+                        <InputLabel :value="$t('map.port_count_label')" />
+                        <TextInput v-model="nodeForm.port_count" type="number" min="1" max="1024" class="mt-1 w-full" :placeholder="$t('map.port_count_placeholder')" />
+                        <InputError :message="nodeForm.errors.port_count" class="mt-1" />
+                    </div>
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-4">
+                    <div>
+                        <InputLabel value="Latitude" />
+                        <TextInput v-model="nodeForm.latitude" type="number" step="any" class="mt-1 w-full" />
+                        <InputError :message="nodeForm.errors.latitude" class="mt-1" />
+                    </div>
+                    <div>
+                        <InputLabel value="Longitude" />
+                        <TextInput v-model="nodeForm.longitude" type="number" step="any" class="mt-1 w-full" />
+                        <InputError :message="nodeForm.errors.longitude" class="mt-1" />
+                    </div>
+                </div>
+
+                <div class="mt-4">
+                    <InputLabel :value="$t('map.notes_label')" />
+                    <textarea v-model="nodeForm.notes" rows="2" class="kv-input mt-1 w-full"></textarea>
+                </div>
+            </template>
+
+            <!-- ===== Mode Catatan Penjaluran ===== -->
+            <template v-else>
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <InputLabel :value="$t('map.record_title_label')" />
+                        <TextInput v-model="recordForm.title" type="text" maxlength="200" class="mt-1 w-full" :placeholder="$t('map.record_title_placeholder')" />
+                        <InputError :message="recordForm.errors.title" class="mt-1" />
+                    </div>
+                    <div>
+                        <InputLabel :value="$t('map.record_category_label')" />
+                        <select v-model="recordForm.category" class="kv-input mt-1 w-full">
+                            <option v-for="key in RECORD_CATEGORIES" :key="key" :value="key">{{ $t(`ftthnode.record_cat_${key}`) }}</option>
+                        </select>
+                        <InputError :message="recordForm.errors.category" class="mt-1" />
+                    </div>
+                </div>
+
+                <div class="mt-4">
+                    <InputLabel :value="$t('map.record_description_label')" />
+                    <textarea v-model="recordForm.description" rows="2" class="kv-input mt-1 w-full" :placeholder="$t('map.record_description_placeholder')"></textarea>
+                    <InputError :message="recordForm.errors.description" class="mt-1" />
+                </div>
+
+                <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <InputLabel :value="$t('map.record_node_label')" />
+                        <select v-model="recordForm.ftth_node_id" class="kv-input mt-1 w-full">
+                            <option value="">{{ $t('map.record_node_none') }}</option>
+                            <option v-for="node in nodeOptions" :key="node.id" :value="node.id">{{ node.type_label }} · {{ node.name }}</option>
+                        </select>
+                        <p class="mt-1 text-xs text-slate-500">{{ $t('map.record_node_hint') }}</p>
+                    </div>
+                    <div>
+                        <InputLabel :value="$t('map.address_label')" />
+                        <TextInput v-model="recordForm.address" type="text" class="mt-1 w-full" />
+                    </div>
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-4">
+                    <div>
+                        <InputLabel value="Latitude" />
+                        <TextInput v-model="recordForm.latitude" type="number" step="any" class="mt-1 w-full" />
+                        <InputError :message="recordForm.errors.latitude" class="mt-1" />
+                    </div>
+                    <div>
+                        <InputLabel value="Longitude" />
+                        <TextInput v-model="recordForm.longitude" type="number" step="any" class="mt-1 w-full" />
+                        <InputError :message="recordForm.errors.longitude" class="mt-1" />
+                    </div>
+                </div>
+
+                <p class="mt-3 rounded-lg bg-violet-500/10 px-3 py-2 text-xs text-violet-200">
+                    {{ $t('map.record_hint') }}
+                </p>
+            </template>
+
             <div class="mt-6 flex justify-end gap-3">
                 <SecondaryButton @click="emit('close')">{{ $t('common.cancel') }}</SecondaryButton>
-                <PrimaryButton v-if="pinType === 'onu'" :disabled="!canSubmit || form.processing" @click="submit">{{ $t('map.save_pin') }}</PrimaryButton>
-                <PrimaryButton v-else :disabled="!canSubmitOdp || odpForm.processing" @click="submitOdp">{{ $t('map.save_odp') }}</PrimaryButton>
+                <PrimaryButton :disabled="submitDisabled" @click="onSubmit">{{ $t(submitLabel) }}</PrimaryButton>
             </div>
         </div>
     </Modal>

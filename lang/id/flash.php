@@ -175,4 +175,11 @@ return [
     'cdata_vlan_tagged_ports' => 'VLAN :vlan di-tag ke :ports.',
     'cdata_vlan_tag_failed_some' => 'Sebagian port gagal di-tag — ',
     'cdata_config_unsaved' => 'Belum permanen: tekan Simpan Config agar tetap ada setelah OLT reboot.',
+    'cable_created' => 'Kabel :code tersimpan di peta.',
+    'cable_updated' => 'Kabel :code diperbarui.',
+    'cable_deleted' => 'Kabel :code dihapus dari peta.',
+    'ftth_record_locked' => 'Posisi catatan dikunci.',
+    'ftth_record_unlocked' => 'Posisi catatan dibuka — geser di peta lalu kunci lagi.',
+    'node_locked' => 'Posisi perangkat dikunci.',
+    'node_unlocked' => 'Posisi perangkat dibuka — geser di peta lalu kunci lagi.',
 ];

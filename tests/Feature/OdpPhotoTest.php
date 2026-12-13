@@ -38,7 +38,7 @@ class OdpPhotoTest extends TestCase
         Storage::fake(OdpPhotoService::DISK);
     }
 
-    private function makeOlt(string $name = 'OLT-A', string $ip = '10.8.0.1'): SnmpOlt
+    private function makeOlt(string $name = 'OLT-A', string $ip = '198.51.100.18'): SnmpOlt
     {
         return SnmpOlt::create([
             'name' => $name,
@@ -157,8 +157,8 @@ class OdpPhotoTest extends TestCase
 
     public function test_partner_cannot_upload_or_read_photo_of_another_olt(): void
     {
-        $mine = $this->makeOlt('OLT-MINE', '10.8.0.1');
-        $other = $this->makeOlt('OLT-OTHER', '10.8.0.2');
+        $mine = $this->makeOlt('OLT-MINE', '198.51.100.18');
+        $other = $this->makeOlt('OLT-OTHER', '198.51.100.19');
         $this->makeOdp($mine, 'ODP-MINE');
         $foreign = $this->makeOdp($other, 'ODP-OTHER');
 
@@ -203,14 +203,20 @@ class OdpPhotoTest extends TestCase
 
     public function test_api_photo_upload_rejects_demo_foreign_odp_and_non_images(): void
     {
-        $mine = $this->makeOlt('OLT-MINE', '10.8.0.1');
-        $foreign = $this->makeOlt('OLT-FOREIGN', '10.8.0.2');
+        $mine = $this->makeOlt('OLT-MINE', '198.51.100.18');
+        $foreign = $this->makeOlt('OLT-FOREIGN', '198.51.100.19');
         $odp = $this->makeOdp($mine, 'ODP-MINE');
         $foreignOdp = $this->makeOdp($foreign, 'ODP-FOREIGN');
 
-        // Akun demo read-only (BlockDemoWrites).
+        $demoOlt = $this->makeOlt('OLT-DEMO-UJI', '192.0.2.181');
+        $demoOlt->forceFill(['is_demo' => true])->save();
+        $demoOdp = $this->makeOdp($demoOlt, 'ODP-DEMO-UJI');
+
+        // ODP non-demo tersembunyi. ODP demo terlihat, tetapi tetap baca saja.
         $this->actingAs(User::factory()->demo()->create(), 'sanctum')
             ->postJson("/api/v1/odps/{$odp->id}/photo", ['photo' => $this->pngUpload()])
+            ->assertNotFound();
+        $this->postJson("/api/v1/odps/{$demoOdp->id}/photo", ['photo' => $this->pngUpload()])
             ->assertForbidden();
 
         // Partner tak bisa menyentuh ODP OLT lain (PartnerOltScope → 404).

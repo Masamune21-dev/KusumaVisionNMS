@@ -53,7 +53,7 @@ class OnuRegistrationService
             'customer_name' => ['required', 'string', 'max:191', 'not_regex:/[\x00-\x1F\x7F]/'],
             // ODP opsional. 'exists' tak melewati PartnerOltScope, tapi aman: OnuOdpService::assign()
             // memverifikasi ulang ODP milik OLT ini (di bawah scope) dan menolak bila bukan.
-            'odp_id' => ['nullable', 'integer', 'exists:odps,id'],
+            'odp_id' => ['nullable', 'integer', Rule::exists('ftth_nodes', 'id')->where('type', 'odp')],
             'onu_type' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._-]+$/', $this->activeProfileRule($olt, 'onu_type')],
             'tcont_profile' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._-]+$/', $this->activeProfileRule($olt, 'tcont')],
             'vlan' => ['required', 'integer', 'between:1,4094'],
@@ -95,7 +95,7 @@ class OnuRegistrationService
             'customer_name' => ['required', 'string', 'max:191', 'not_regex:/[\x00-\x1F\x7F]/'],
             'onu_type' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._-]+$/'],
             'zone' => ['nullable', 'string', 'max:120', 'not_regex:/[\x00-\x1F\x7F]/'],
-            'odp_id' => ['nullable', 'integer', 'exists:odps,id'],
+            'odp_id' => ['nullable', 'integer', Rule::exists('ftth_nodes', 'id')->where('type', 'odp')],
             'description' => ['nullable', 'string', 'max:191', 'not_regex:/[\x00-\x1F\x7F]/'],
             'authd_date' => ['nullable', 'string', 'max:16', 'regex:/^\d{8}$/'],
             'internet_vlan' => ['required', 'integer', 'between:1,4094'],

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\FtthNode;
 use App\Models\Odp;
 use App\Models\SnmpOlt;
 use App\Services\Map\OnuMapPayloadService;
@@ -63,27 +64,62 @@ class MapController extends Controller
         // di rute web ber-session.
         $odpRows = $this->payload->odps($odps, $olts, apiPhotoUrls: true);
 
+        // Node FTTH bertipe (OTB/ODC/ODP) + tautan jalur. Bentuk baris sama dengan web
+        // supaya aplikasi cukup menambah layer, bukan jalur kode baru.
+        // ODP tetap punya payload sendiri (`odps`); di sini hanya OTB/ODC supaya
+        // titik ODP tidak terhitung dua kali di `defaultCenter`.
+        $nodes = FtthNode::query()
+            ->whereIn('type', ['otb', 'odc'])
+            ->withCount(['ports as used_ports_count' => fn ($query) => $query->where('status', 'used')])
+            ->orderBy('name')
+            ->get();
+        $nodeRows = $this->payload->nodes($nodes, $olts, apiPhotoUrls: true);
+        $nodeLinks = $this->payload->nodeLinks($nodes);
+
+        // Catatan penjaluran FTTH dengan koordinat (URL foto privat ber-token Bearer API).
+        $ftthRecords = $this->payload->ftthRecords($olts, apiPhotoUrls: true);
+
+        // Kabel FTTH bergeometri + titik temu fiber (splice closure) — baca-saja, sama dengan
+        // payload web (`OnuMapController`). Kabel boleh tanpa OLT; cakupan partner dijaga
+        // `PartnerOltScope` di modelnya. Menggambar/mengubah kabel tetap di dashboard web.
+        $cables = $this->payload->cables($olts);
+        $splices = $this->payload->splices();
+
         return response()->json([
             'data' => [
                 'pins' => $pins->all(),
                 'odps' => $odpRows->all(),
+                'ftth_nodes' => $nodeRows->all(),
+                'ftth_node_links' => $nodeLinks,
+                'ftth_cables' => $cables->all(),
+                'ftth_splices' => $splices->all(),
+                'ftth_records' => $ftthRecords->all(),
                 'olts' => $olts->map(fn (SnmpOlt $olt) => [
                     'id' => $olt->id,
                     'name' => $olt->name,
                 ])->values()->all(),
-                // Titik tengah dihitung dari pin ONU **dan** pin ODP: di lapangan sering
-                // ODP-nya sudah dipetakan sementara ONU-nya belum, jadi peta tetap membuka
-                // di area kerja alih-alih jatuh ke koordinat fallback.
+                // Titik tengah dihitung dari pin ONU, ODP, dan catatan FTTH: di lapangan sering
+                // ODP/FTTH sudah dipetakan sementara ONU belum, jadi peta tetap membuka di area kerja.
                 'default_center' => $this->payload->defaultCenter(
                     $pins->concat($odpRows->map(fn (array $odp) => [
                         'latitude' => $odp['latitude'],
                         'longitude' => $odp['longitude'],
+                    ]))->concat($nodeRows->map(fn (array $n) => [
+                        'latitude' => $n['latitude'],
+                        'longitude' => $n['longitude'],
+                    ]))->concat($ftthRecords->map(fn (array $r) => [
+                        'latitude' => $r['latitude'],
+                        'longitude' => $r['longitude'],
                     ]))->all(),
                 ),
             ],
             'meta' => [
                 'pins' => $pins->count(),
                 'odps' => $odps->count(),
+                'ftth_nodes' => $nodeRows->count(),
+                'ftth_cables' => $cables->count(),
+                'ftth_splices' => $splices->count(),
+                'ftth_records' => $ftthRecords->count(),
             ],
         ]);
     }

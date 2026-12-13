@@ -2,7 +2,7 @@
 
 namespace App\Services\Odp;
 
-use App\Models\Odp;
+use App\Models\FtthNode;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -55,13 +55,13 @@ class OdpPhotoService
     /**
      * Simpan (atau ganti) foto sebuah ODP. Mengembalikan path relatif yang tersimpan.
      */
-    public function store(Odp $odp, UploadedFile $file): string
+    public function store(FtthNode $node, UploadedFile $file): string
     {
-        $old = $odp->photo_path;
+        $old = $node->photo_path;
 
         $converted = $this->toWebp($file->getRealPath());
         $extension = $converted !== null ? 'webp' : $this->extensionOf($file);
-        $path = "odp-photos/{$odp->id}/".Str::random(24).'.'.$extension;
+        $path = $this->directory($node)."/{$node->id}/".Str::random(24).'.'.$extension;
 
         $disk = Storage::disk(self::DISK);
         $disk->put($path, file_get_contents($converted ?? $file->getRealPath()));
@@ -70,7 +70,7 @@ class OdpPhotoService
             @unlink($converted);
         }
 
-        $odp->forceFill(['photo_path' => $path])->save();
+        $node->forceFill(['photo_path' => $path])->save();
 
         // Berkas lama dibuang SETELAH yang baru tersimpan — kalau gagal di tengah jalan,
         // ODP tetap punya foto (yang lama) alih-alih kehilangan dua-duanya.
@@ -81,22 +81,22 @@ class OdpPhotoService
         return $path;
     }
 
-    public function delete(Odp $odp): void
+    public function delete(FtthNode $node): void
     {
-        if ($odp->photo_path === null) {
+        if ($node->photo_path === null) {
             return;
         }
 
-        Storage::disk(self::DISK)->delete($odp->photo_path);
-        $odp->forceFill(['photo_path' => null])->save();
+        Storage::disk(self::DISK)->delete($node->photo_path);
+        $node->forceFill(['photo_path' => null])->save();
     }
 
     /**
      * Path absolut berkas foto, atau null bila ODP tak punya foto / berkasnya hilang.
      */
-    public function absolutePath(Odp $odp): ?string
+    public function absolutePath(FtthNode $node): ?string
     {
-        $path = $odp->photo_path;
+        $path = $node->photo_path;
         if ($path === null) {
             return null;
         }
@@ -110,9 +110,9 @@ class OdpPhotoService
      * Token pengubah URL: berubah tiap foto diganti sehingga cache browser/aplikasi
      * ikut menyegar tanpa perlu kolom timestamp tambahan.
      */
-    public function cacheToken(Odp $odp): ?string
+    public function cacheToken(FtthNode $node): ?string
     {
-        return $odp->photo_path === null ? null : substr(md5($odp->photo_path), 0, 8);
+        return $node->photo_path === null ? null : substr(md5($node->photo_path), 0, 8);
     }
 
     /**
@@ -122,14 +122,29 @@ class OdpPhotoService
      * (`api.odps.photo`) — token bearer tak berlaku di grup web, jadi keduanya dipisah.
      * `?v=` membuat URL berubah tiap foto diganti sehingga cache klien ikut menyegar.
      */
-    public function url(Odp $odp, bool $api = false): ?string
+    public function url(FtthNode $node, bool $api = false): ?string
     {
-        $token = $this->cacheToken($odp);
+        $token = $this->cacheToken($node);
         if ($token === null) {
             return null;
         }
 
-        return route($api ? 'api.odps.photo' : 'odp.photo', ['odp' => $odp->id, 'v' => $token]);
+        // ODP memakai rute lama (kompatibel dengan aplikasi Android); ODC/OTB memakai
+        // rute generik `ftth.photo`. Foto di disk privat, bukan /storage publik.
+        if ($node->type === FtthNode::TYPE_ODP) {
+            return route($api ? 'api.odps.photo' : 'odp.photo', ['odp' => $node->id, 'v' => $token]);
+        }
+
+        return route($api ? 'api.ftth.nodes.photo' : 'ftth.photo', ['node' => $node->id, 'v' => $token]);
+    }
+
+    /**
+     * Folder penyimpanan per tipe. ODP mempertahankan folder lama `odp-photos` supaya
+     * berkas yang sudah ada tetap terbaca; ODC/OTB memakai folder sendiri.
+     */
+    private function directory(FtthNode $node): string
+    {
+        return $node->type === FtthNode::TYPE_ODP ? 'odp-photos' : 'ftth-photos/'.$node->type;
     }
 
     /**

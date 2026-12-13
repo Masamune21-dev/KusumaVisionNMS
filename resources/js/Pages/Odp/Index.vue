@@ -94,6 +94,9 @@ const { page: odpPage, pageSize, total: pageTotal, pageCount, pageItems: pagedOd
     usePagination(filtered);
 
 const portLabel = (odp) => (odp.slot === null || odp.port === null ? '—' : `${odp.slot}/${odp.port}`);
+// Halaman detail generik (OTB/ODC/ODP) — dipanggil dari template lewat method, bukan
+// `route()` langsung di template (global Ziggy tak tersedia di render context uji).
+const detailHref = (odp) => route('ftth.show', odp.id);
 
 // --- warna pin ODP (modal yang sama dipakai kartu detail ODP di peta) ---
 // Simpan id lalu cari ulang dari prop: `odps` diganti utuh oleh partial reload sesudah
@@ -367,7 +370,7 @@ const mapHref = (odp) =>
                 <div v-if="flash.success" class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
                     {{ flash.success }}
                 </div>
-                <div v-if="flash.error" class="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+                <div v-if="flash.error" class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
                     {{ flash.error }}
                 </div>
 
@@ -384,6 +387,7 @@ const mapHref = (odp) =>
                                 v-model="search"
                                 type="text"
                                 :placeholder="$t('odp.search_placeholder')"
+                                :aria-label="$t('odp.search_placeholder')"
                                 class="kv-filter-control !pl-9 !pr-9"
                             />
                             <button
@@ -468,6 +472,9 @@ const mapHref = (odp) =>
                                     </a>
                                 </div>
                                 <div class="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-3">
+                                    <IconButton :href="detailHref(odp)" variant="info" :title="$t('ftthnode.view_detail')">
+                                        <Waypoints class="h-4 w-4" />
+                                    </IconButton>
                                     <IconButton :title="$t('odp.manage_onus')" @click="openManage(odp)">
                                         <Wifi class="h-4 w-4" />
                                     </IconButton>
@@ -530,6 +537,9 @@ const mapHref = (odp) =>
                                         </td>
                                         <td class="px-4 py-3">
                                             <div class="flex justify-center gap-1.5">
+                                                <IconButton :href="detailHref(odp)" variant="info" :title="$t('ftthnode.view_detail')">
+                                                    <Waypoints class="h-4 w-4" />
+                                                </IconButton>
                                                 <IconButton :title="$t('odp.manage_onus')" @click="openManage(odp)">
                                                     <Wifi class="h-4 w-4" />
                                                 </IconButton>
@@ -557,8 +567,9 @@ const mapHref = (odp) =>
                             </table>
                         </div>
 
+                        <!-- Selalu tampil bila ada data (sama dengan halaman ODC). -->
                         <ClientPagination
-                            v-if="pageCount > 1"
+                            v-if="filtered.length"
                             v-model:page="odpPage"
                             v-model:page-size="pageSize"
                             :page-count="pageCount"
@@ -632,7 +643,7 @@ const mapHref = (odp) =>
                                 {{ linkBusy ? $t('common.loading') : $t('odp.gmaps_apply') }}
                             </SecondaryButton>
                         </div>
-                        <p v-if="linkError" class="mt-1 text-xs text-red-300">{{ linkError }}</p>
+                        <p v-if="linkError" class="mt-1 text-xs text-rose-300">{{ linkError }}</p>
                         <p v-else class="mt-1 text-xs text-slate-500">{{ $t('odp.gmaps_hint') }}</p>
                     </div>
                     <div>
@@ -676,7 +687,7 @@ const mapHref = (odp) =>
                     </IconButton>
                 </div>
 
-                <p v-if="manageError" class="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+                <p v-if="manageError" class="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">
                     {{ manageError }}
                 </p>
                 <p v-else-if="manageLoading" class="mt-4 text-sm text-slate-400">{{ $t('common.loading') }}</p>
@@ -694,7 +705,7 @@ const mapHref = (odp) =>
                                 :key="`c-${onu.slot}-${onu.port}-${onu.onu_id}`"
                                 class="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/60 px-3 py-2"
                             >
-                                <component :is="onu.online ? Wifi : WifiOff" class="h-4 w-4 flex-shrink-0" :class="onu.online ? 'text-emerald-400' : 'text-red-400'" />
+                                <component :is="onu.online ? Wifi : WifiOff" class="h-4 w-4 flex-shrink-0" :class="onu.online ? 'text-emerald-400' : 'text-rose-400'" />
                                 <div class="min-w-0 flex-1">
                                     <p
                                         class="break-words text-sm leading-snug text-slate-100"
@@ -702,7 +713,7 @@ const mapHref = (odp) =>
                                     >
                                         {{ onu.name || $t('odp.onu_unnamed') }}
                                     </p>
-                                    <p class="truncate text-[11px] text-slate-500" :title="`${onu.interface} · ${onu.serial_number}`">
+                                    <p class="truncate text-xs text-slate-500" :title="`${onu.interface} · ${onu.serial_number}`">
                                         {{ onu.interface }} · {{ onu.serial_number }}
                                     </p>
                                 </div>
@@ -722,6 +733,7 @@ const mapHref = (odp) =>
                                 v-model="candidateSearch"
                                 type="text"
                                 :placeholder="$t('odp.add_onu_search')"
+                                :aria-label="$t('odp.add_onu_search')"
                                 class="kv-input block w-full !pl-9"
                             />
                         </div>
@@ -732,7 +744,7 @@ const mapHref = (odp) =>
                                 :key="`a-${onu.slot}-${onu.port}-${onu.onu_id}`"
                                 class="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-900/60 px-3 py-2"
                             >
-                                <component :is="onu.online ? Wifi : WifiOff" class="h-4 w-4 flex-shrink-0" :class="onu.online ? 'text-emerald-400' : 'text-red-400'" />
+                                <component :is="onu.online ? Wifi : WifiOff" class="h-4 w-4 flex-shrink-0" :class="onu.online ? 'text-emerald-400' : 'text-rose-400'" />
                                 <div class="min-w-0 flex-1">
                                     <p
                                         class="break-words text-sm leading-snug text-slate-100"
@@ -740,7 +752,7 @@ const mapHref = (odp) =>
                                     >
                                         {{ onu.name || $t('odp.onu_unnamed') }}
                                     </p>
-                                    <p class="text-[11px] text-slate-500">
+                                    <p class="text-xs text-slate-500">
                                         {{ onu.interface }}
                                         <span v-if="onu.current_odp_name" class="text-amber-300">· {{ $t('odp.currently_in', { name: onu.current_odp_name }) }}</span>
                                     </p>

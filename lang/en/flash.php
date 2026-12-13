@@ -175,4 +175,11 @@ return [
     'cdata_vlan_tagged_ports' => 'VLAN :vlan tagged on :ports.',
     'cdata_vlan_tag_failed_some' => 'Some ports could not be tagged — ',
     'cdata_config_unsaved' => 'Not permanent yet: press Save Config so it survives an OLT reboot.',
+    'cable_created' => 'Cable :code saved on the map.',
+    'cable_updated' => 'Cable :code updated.',
+    'cable_deleted' => 'Cable :code removed from the map.',
+    'ftth_record_locked' => 'Record position locked.',
+    'ftth_record_unlocked' => 'Record position unlocked — drag it on the map, then lock it again.',
+    'node_locked' => 'Device position locked.',
+    'node_unlocked' => 'Device position unlocked — drag it on the map, then lock it again.',
 ];

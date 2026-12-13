@@ -156,6 +156,11 @@ class User extends Authenticatable
         return $this->role === UserRole::Partner;
     }
 
+    public function workspaceOwnerId(): ?int
+    {
+        return $this->isPartner() ? $this->id : null;
+    }
+
     public function isDemo(): bool
     {
         return $this->role === UserRole::Demo;

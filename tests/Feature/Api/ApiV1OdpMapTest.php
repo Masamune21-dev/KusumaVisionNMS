@@ -23,7 +23,7 @@ class ApiV1OdpMapTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function makeOlt(string $name = 'OLT-C320-PATI', string $ip = '10.40.0.2'): SnmpOlt
+    private function makeOlt(string $name = 'OLT-C320-UJI', string $ip = '198.51.100.14'): SnmpOlt
     {
         return SnmpOlt::create([
             'name' => $name,
@@ -85,7 +85,7 @@ class ApiV1OdpMapTest extends TestCase
             ->assertJsonPath('meta.count', 1)
             ->assertJsonPath('data.0.id', $odp->id)
             ->assertJsonPath('data.0.name', 'ODP-01')
-            ->assertJsonPath('data.0.olt_name', 'OLT-C320-PATI')
+            ->assertJsonPath('data.0.olt_name', 'OLT-C320-UJI')
             ->assertJsonPath('data.0.slot', 1)
             ->assertJsonPath('data.0.onu_count', 1);
     }
@@ -122,14 +122,20 @@ class ApiV1OdpMapTest extends TestCase
 
     public function test_app_colour_endpoint_rejects_demo_and_foreign_odp(): void
     {
-        $mine = $this->makeOlt('OLT-MINE', '10.8.0.1');
-        $foreign = $this->makeOlt('OLT-FOREIGN', '10.8.0.2');
+        $mine = $this->makeOlt('OLT-MINE', '198.51.100.18');
+        $foreign = $this->makeOlt('OLT-FOREIGN', '198.51.100.19');
         $myOdp = $this->makeOdp($mine, 'ODP-MINE');
         $foreignOdp = $this->makeOdp($foreign, 'ODP-FOREIGN');
 
-        // Akun demo read-only (BlockDemoWrites) — sama seperti aksi tulis ONU.
+        $demoOlt = $this->makeOlt('OLT-DEMO-UJI', '192.0.2.180');
+        $demoOlt->forceFill(['is_demo' => true])->save();
+        $demoOdp = $this->makeOdp($demoOlt, 'ODP-DEMO-UJI');
+
+        // ODP non-demo tersembunyi. ODP demo terlihat, tetapi tetap baca saja.
         $this->actingAs(User::factory()->demo()->create(), 'sanctum')
             ->postJson("/api/v1/odps/{$myOdp->id}/color", ['color' => '#22d3ee'])
+            ->assertNotFound();
+        $this->postJson("/api/v1/odps/{$demoOdp->id}/color", ['color' => '#22d3ee'])
             ->assertForbidden();
 
         $partner = User::factory()->partner()->create();
@@ -156,8 +162,8 @@ class ApiV1OdpMapTest extends TestCase
 
     public function test_odp_index_filters_by_olt_and_query(): void
     {
-        $first = $this->makeOlt('OLT-A', '10.8.0.1');
-        $second = $this->makeOlt('OLT-B', '10.8.0.2');
+        $first = $this->makeOlt('OLT-A', '198.51.100.18');
+        $second = $this->makeOlt('OLT-B', '198.51.100.19');
         $this->makeOdp($first, 'ODP-MELATI');
         $this->makeOdp($second, 'ODP-KENANGA');
 
@@ -210,8 +216,8 @@ class ApiV1OdpMapTest extends TestCase
 
     public function test_partner_cannot_see_odps_of_other_olts(): void
     {
-        $mine = $this->makeOlt('OLT-MINE', '10.8.0.1');
-        $foreign = $this->makeOlt('OLT-FOREIGN', '10.8.0.2');
+        $mine = $this->makeOlt('OLT-MINE', '198.51.100.18');
+        $foreign = $this->makeOlt('OLT-FOREIGN', '198.51.100.19');
         $this->makeOdp($mine, 'ODP-MINE');
         $foreignOdp = $this->makeOdp($foreign, 'ODP-FOREIGN');
 

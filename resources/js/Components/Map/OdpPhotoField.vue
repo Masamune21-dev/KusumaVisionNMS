@@ -107,7 +107,7 @@ const remove = async () => {
             <span class="text-[11px]">{{ $t('map.odp_photo_empty') }}</span>
         </div>
 
-        <p v-if="error" class="rounded-lg bg-red-500/10 px-2 py-1 text-[11px] text-red-300">{{ error }}</p>
+        <p v-if="error" class="rounded-lg bg-rose-500/10 px-2 py-1 text-xs text-rose-300">{{ error }}</p>
         <p v-else class="text-[10px] leading-snug text-slate-500">{{ $t('map.odp_photo_hint') }}</p>
 
         <div class="flex gap-2">

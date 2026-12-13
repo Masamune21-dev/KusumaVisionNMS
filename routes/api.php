@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AlarmController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
+use App\Http\Controllers\Api\V1\FtthRecordController as ApiFtthRecordController;
 use App\Http\Controllers\Api\V1\GenieacsController as ApiGenieacsController;
 use App\Http\Controllers\Api\V1\MapController;
 use App\Http\Controllers\Api\V1\OdpController;
@@ -14,6 +15,9 @@ use App\Http\Controllers\Api\V1\PublicStatusController;
 use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SummaryController;
 use App\Http\Controllers\Api\V1\UnconfiguredOnuController;
+use App\Http\Controllers\FtthCableController;
+use App\Http\Controllers\FtthNodeController;
+use App\Http\Controllers\MapCableController;
 use App\Http\Middleware\BlockDemoWrites;
 use Illuminate\Support\Facades\Route;
 
@@ -96,12 +100,26 @@ Route::prefix('v1')->group(function () {
         // Berkas foto ODP (disk privat) — hanya lewat rute ber-token ini.
         Route::get('odps/{odp}/photo', [OdpController::class, 'photo'])->name('api.odps.photo');
 
+        Route::get('ftth/odcs', [FtthNodeController::class, 'index'])->defaults('type', 'odc')->name('api.ftth.nodes.odcs');
+        Route::get('ftth/otbs', [FtthNodeController::class, 'index'])->defaults('type', 'otb')->name('api.ftth.nodes.otbs');
+        Route::get('ftth/nodes/{node}', [FtthNodeController::class, 'show'])->whereNumber('node')->name('api.ftth.nodes.show');
+        Route::get('ftth/nodes/{node}/photo', [FtthNodeController::class, 'photo'])->whereNumber('node')->name('api.ftth.nodes.photo');
+        Route::get('ftth/cables', [FtthCableController::class, 'index'])->name('api.ftth.cables.index');
+        Route::get('ftth/cables/{cable}', [MapCableController::class, 'show'])->whereNumber('cable')->name('api.ftth.cables.show');
+        Route::get('ftth-records', [ApiFtthRecordController::class, 'index'])->name('api.ftth-records.index');
+        Route::get('ftth-records/{record}', [ApiFtthRecordController::class, 'show'])->whereNumber('record')->name('api.ftth-records.show');
+        Route::get('ftth-records/{record}/photo', [ApiFtthRecordController::class, 'photo'])->whereNumber('record')->name('api.ftth-records.photo');
+
         Route::get('map', [MapController::class, 'index'])->name('api.map.index');
 
         // --- Aksi TULIS (admin, operator & partner; demo diblokir). Register/refresh ZTE-only;
         //     reboot/rename/delete bercabang per-family (ZTE, C-Data, HiOSO) di controller.
         //     Partner otomatis dibatasi ke OLT yang di-assign (PartnerOltScope → 404 di luar itu). ---
         Route::middleware(['role:admin,operator,partner', BlockDemoWrites::class])->group(function () {
+            Route::post('ftth-records', [ApiFtthRecordController::class, 'store'])->name('api.ftth-records.store');
+            Route::delete('ftth-records/{record}', [ApiFtthRecordController::class, 'destroy'])->whereNumber('record')->name('api.ftth-records.destroy');
+            Route::match(['put', 'post'], 'ftth-records/{record}', [ApiFtthRecordController::class, 'update'])->whereNumber('record')->name('api.ftth-records.update');
+
             Route::post('olts/{olt}/register/preview', [OnuRegistrationController::class, 'preview'])
                 ->name('api.olts.register.preview');
             Route::post('olts/{olt}/register', [OnuRegistrationController::class, 'store'])

@@ -10,7 +10,7 @@ import IconButton from '@/Components/IconButton.vue';
 import UserMenu from '@/Components/Shell/UserMenu.vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
-import { BellRing, BookOpen, Cable, ChevronDown, ChevronLeft, Eye, FileBarChart, LayoutDashboard, LogOut, MapPin, Menu, Network, ScrollText, Search, Send, Settings, ShieldCheck, User, Users, Waypoints, WifiOff, X } from '@lucide/vue';
+import { BellRing, BookOpen, Boxes, Cable, ChevronDown, ChevronLeft, Eye, FileBarChart, LayoutDashboard, LogOut, MapPin, Menu, Network, ScrollText, Search, Send, Server, Settings, ShieldCheck, User, Users, Waypoints, WifiOff, X } from '@lucide/vue';
 
 const { t } = useI18n({ useScope: 'global' });
 
@@ -66,10 +66,20 @@ const navGroups = computed(() => {
         },
         {
             key: 'field',
+            // Enam menu lapangan membuat sidebar terlalu panjang → kelompok dropdown,
+            // pola sama dengan "Jaringan OLT".
             label: t('nav.group_field'),
+            dropdown: true,
+            icon: Network,
             items: [
                 { name: t('nav.map'), icon: MapPin, href: route('map.index'), match: 'map.*' },
+                { name: t('nav.otb'), icon: Server, href: route('otb.index'), match: 'otb.*' },
+                { name: t('nav.odc'), icon: Boxes, href: route('odc.index'), match: 'odc.*' },
                 { name: t('nav.odp'), icon: Waypoints, href: route('odp.index'), match: 'odp.*' },
+                // Kabel fisik (rute bergeometri) — daftar data; menggambar tetap di peta.
+                { name: t('nav.cable'), icon: Cable, href: route('cables.index'), match: 'cables.*' },
+                // Detail OTB/ODC/ODP memakai rute generik `ftth.show`.
+                { name: t('nav.ftth_records'), icon: Network, href: route('ftth-records.index'), match: 'ftth-records.*' },
             ],
         },
         {

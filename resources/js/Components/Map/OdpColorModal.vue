@@ -54,7 +54,8 @@ const submit = (payload) => {
             preserveState: true,
             // Prop `odps` ada di halaman Peta maupun halaman ODP; `flash` wajib ikut karena
             // `only` menyaring shared prop juga (kalau tidak, toast-nya hilang).
-            only: ['odps', 'flash'],
+            // `node` = halaman detail FTTH (ODP dibuka lewat ftth.show).
+            only: ['odps', 'node', 'flash'],
             onFinish: () => {
                 busy.value = false;
                 emit('close');

@@ -773,7 +773,7 @@ class SmartOltController extends Controller
             'service_style' => ['required', Rule::in(ZteEponProvisioningScriptBuilder::SERVICE_STYLES)],
             'onu_vlan_mode' => ['required', Rule::in(ZteEponProvisioningScriptBuilder::ONU_VLAN_MODES)],
             'onu_eth_port' => ['nullable', 'integer', 'between:1,4'],
-            'odp_id' => ['nullable', 'integer', 'exists:odps,id'],
+            'odp_id' => ['nullable', 'integer', Rule::exists('ftth_nodes', 'id')->where('type', 'odp')],
         ]);
 
         // Slot/port wajib port EPON yang dikenal poll — skrip EPON ke slot GPON akan ditolak OLT
@@ -2460,7 +2460,7 @@ class SmartOltController extends Controller
             // Kosong = konvensi `{id}$$nama$$` (ZteProvisioningScriptBuilder).
             'description' => self::ONU_DESCRIPTION_RULES,
             // ODP opsional — dikaitkan setelah CLI sukses (lihat storeOnu()).
-            'odp_id' => ['nullable', 'integer', 'exists:odps,id'],
+            'odp_id' => ['nullable', 'integer', Rule::exists('ftth_nodes', 'id')->where('type', 'odp')],
             'onu_type' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._-]+$/', $this->activeProfileRule($olt, 'onu_type')],
             'tcont_profile' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._-]+$/', $this->activeProfileRule($olt, 'tcont')],
             'vlan' => ['required', 'integer', 'between:1,4094'],
@@ -2591,7 +2591,7 @@ class SmartOltController extends Controller
             'onu_id' => ['required', 'integer', 'between:1,4096'],
             'oid_index' => ['nullable', 'string', 'max:191'],
             'onu_type' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._-]+$/', $this->activeProfileRule($olt, 'onu_type')],
-            'odp_id' => ['nullable', 'integer', 'exists:odps,id'],
+            'odp_id' => ['nullable', 'integer', Rule::exists('ftth_nodes', 'id')->where('type', 'odp')],
             ...$this->reconfigureConfigRules(),
             // Hanya registrasi — Configure ONU tak menulis description terpisah.
             'config.description' => self::ONU_DESCRIPTION_RULES,
