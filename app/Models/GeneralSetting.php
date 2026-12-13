@@ -12,7 +12,7 @@ class GeneralSetting extends Model
 
     public const DEFAULT_NAME = 'KusumaVision';
 
-    public const DEFAULT_VERSION = '2.0.0';
+    public const DEFAULT_VERSION = '2.1.0';
 
     public const CACHE_KEY = 'general_settings.branding';
 

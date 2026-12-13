@@ -1,5 +1,12 @@
 # Worklog
 
+## 2026-12-13 — Changed — Versi rilis publik 2.1.0
+
+- Selaraskan versi bawaan aplikasi dan badge README Indonesia dan Inggris
+  dengan tag `v2.1.0`. Pengaturan versi yang sudah tersimpan tetap dipakai.
+- Rilis ini mencakup inventaris dan pemetaan FTTH, filter registrasi ONU
+  Unconfigured, koreksi status Admin GPON, dan editor sysName ZTE C300/C320.
+
 ## 2026-12-13 — Fixed — Registrasi ONU pada hasil discovery
 
 - Tambahkan filter Semua, Kandidat Baru, dan Sudah Terdaftar di halaman

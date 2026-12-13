@@ -3,7 +3,7 @@
 # KusumaVision NMS
 
 ![Status](https://img.shields.io/badge/Status-Stable-brightgreen)
-![Versi](https://img.shields.io/badge/Versi-2.0.0-blue)
+![Versi](https://img.shields.io/badge/Versi-2.1.0-blue)
 ![Laravel](https://img.shields.io/badge/Laravel-12-FF2D20?logo=laravel&logoColor=white)
 ![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42B883?logo=vuedotjs&logoColor=white)
