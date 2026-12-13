@@ -167,6 +167,8 @@ dan `UserMenu` (tema). Mapping route ada di [06 — Routing](06-routing.md).
 - **Controller**: `portOnus`, `refreshPortOnus`, dan aksi per-ONU: `rebootOnu`, `setOnuState`
   (enable/disable), `updateOnuInfo` (nama/deskripsi), `onuDetail`, `configureOnu*`.
 - **Pages**: `SmartOlt/PortOnus.vue`, `OnuDetail.vue`, `ConfigureOnu.vue`.
+- Kolom **Admin** di daftar ONU per port menampilkan **disabled** untuk ONU offline yang
+  SN dan posisinya dikonfirmasi disable oleh CLI saat Refresh Discovery.
 - **Aksi ONU**:
   - Reboot → `ZteRemoteOnuService::reboot()` (CLI).
   - Enable/disable → `setActiveState()` (SNMP set).
@@ -235,7 +237,16 @@ dan `UserMenu` (tema). Mapping route ada di [06 — Routing](06-routing.md).
   Page `SmartOlt/Unconfigured.vue`.
 - **Global**: `unconfiguredGlobal` → gabungan semua OLT. Page `SmartOlt/UnconfiguredGlobal.vue`
   (halaman yang ditautkan dari menu; OLT non-ZTE tidak tampil).
-- ONU yang muncul di sini adalah kandidat untuk di-register (provisioning).
+- Filter **Status Registrasi** tersedia di kedua halaman. **Kandidat Baru** memuat SN
+  discovery tanpa pasangan di inventaris OLT yang dipilih. **Sudah Terdaftar** memuat SN
+  yang cocok, termasuk ONU disable.
+- Halaman mencocokkan SN hasil discovery GPON dengan inventaris polling OLT yang dipilih.
+  SN dengan registrasi berstatus admin `disabled` diberi lencana **Terdaftar · Disable**
+  dan tautan ke port tempat ONU terdaftar, termasuk ONU ID-nya. Aksi Register dan Bind
+  disembunyikan pada baris itu. Posisi discovery tetap ditampilkan di kolom Port.
+  Saat Refresh Discovery di C300/C320 dengan Telnet tersedia, NMS memeriksa ulang SN dan
+  status admin registrasi yang cocok lewat `show gpon onu detail-info`. Sejumlah ONU
+  dengan `shutdown` dilaporkan aktif oleh SNMP pada C300.
 - **Refresh Discovery** lewat `App\Services\Zte\UnconfiguredOnuDiscovery` (dipakai web & API): tiap
   baris diberi `first_seen_at` — kolom **Pertama Terlihat** + lencana **Baru** (< 24 jam) di halaman
   global. OLT tak menyimpan waktu kemunculan, jadi presisinya = seberapa sering tombol ditekan; SN yang

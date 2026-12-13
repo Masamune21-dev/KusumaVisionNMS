@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SnmpOlt;
+use App\Services\Zte\OnuPreregisterService;
 use App\Support\CliOutputSanitizer;
 use App\Support\SmartOltSupport;
 
@@ -37,6 +38,48 @@ class ZteOnuDetailService
             'raw' => $raw,
             'error' => $result['error'] === null ? null : CliOutputSanitizer::clean($result['error']),
         ];
+    }
+
+    /**
+     * Baca status admin dan SN beberapa ONU C300/C320 dalam satu sesi Telnet.
+     *
+     * @param  array<int, array{slot:int, port:int, onu_id:int, admin_state:string}>  $positions
+     * @return array<string, array{serial_number:string, admin_state:string}> Status per interface ONU
+     */
+    public function adminStates(SnmpOlt $olt, array $positions): array
+    {
+        if ($positions === []) {
+            return [];
+        }
+
+        $commands = array_map(
+            fn (array $onu): string => 'show gpon onu detail-info '.SmartOltSupport::onuInterfaceId($onu['slot'], $onu['port'], $onu['onu_id']),
+            $positions,
+        );
+
+        try {
+            $result = $this->executor->execute($olt, implode("\n", ['terminal length 0', ...array_unique($commands)]));
+        } catch (\RuntimeException) {
+            return [];
+        }
+
+        $parts = preg_split('/^> show gpon onu detail-info (gpon-onu_\d+\/\d+\/\d+:\d+)\h*\r?$/m', $result['output'], -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
+        $states = [];
+        for ($i = 1; $i < count($parts); $i += 2) {
+            $details = $this->buildAllMap($parts[$i + 1]);
+            $serial = OnuPreregisterService::normalizeSerial((string) $this->pick($details, ['sn'], [['serial']]));
+            $state = match (strtolower((string) ($details['admin_state'] ?? ''))) {
+                'disable', 'disabled' => 'disabled',
+                'enable', 'enabled' => 'active',
+                default => null,
+            };
+
+            if ($serial !== '' && $state !== null) {
+                $states[$parts[$i]] = ['serial_number' => $serial, 'admin_state' => $state];
+            }
+        }
+
+        return $states;
     }
 
     /**

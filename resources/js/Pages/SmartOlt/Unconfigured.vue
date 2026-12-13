@@ -4,6 +4,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import BindOnuModal from '@/Components/SmartOlt/BindOnuModal.vue';
 import OltPageHeader from '@/Components/SmartOlt/OltPageHeader.vue';
+import UnconfiguredOnuList from '@/Components/SmartOlt/UnconfiguredOnuList.vue';
+import UnconfiguredOnuRegistration from '@/Components/SmartOlt/UnconfiguredOnuRegistration.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ClipboardPlus, Plus, RefreshCw, Replace, Wifi } from '@lucide/vue';
@@ -71,7 +73,7 @@ const bindTarget = ref(null);
                         </p>
                     </div>
                     <div class="kv-stat">
-                        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">{{ $t('unconfigured.new_onu') }}</p>
+                        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">{{ $t('unconfigured.detected_onu') }}</p>
                         <p class="mt-3 text-2xl font-bold text-white">{{ snapshot.count }}</p>
                     </div>
                     <div class="kv-stat">
@@ -88,13 +90,9 @@ const bindTarget = ref(null);
                         <h3 class="text-base font-semibold text-white">{{ $t('unconfigured.detected_onu') }}</h3>
                     </div>
 
-                    <div v-if="snapshot.onus.length === 0" class="px-6 py-10 text-center text-sm text-slate-500">
-                        {{ $t('unconfigured.empty_discovery') }}
-                    </div>
-
-                    <template v-else>
+                    <UnconfiguredOnuList :onus="snapshot.onus" v-slot="{ filteredOnus }">
                         <div class="kv-mobile-list">
-                            <article v-for="onu in snapshot.onus" :key="onu.serial_number" class="kv-mobile-card">
+                            <article v-for="onu in filteredOnus" :key="onu.serial_number" class="kv-mobile-card">
                                 <div class="kv-mobile-card-header">
                                     <div class="min-w-0">
                                         <h4 class="kv-mobile-card-title font-mono">{{ onu.serial_number }}</h4>
@@ -103,8 +101,13 @@ const bindTarget = ref(null);
                                             <span v-else>-</span>
                                             <span v-if="onu.model"> · {{ onu.model }}</span>
                                         </p>
+                                        <UnconfiguredOnuRegistration
+                                            v-if="onu.registered"
+                                            :olt-id="olt.id"
+                                            :registrations="onu.disabled_registrations"
+                                        />
                                     </div>
-                                    <div class="flex shrink-0 gap-2">
+                                    <div v-if="!onu.disabled_registrations?.length" class="flex shrink-0 gap-2">
                                         <IconButton
                                             variant="primary"
                                             :title="$t('common.register_onu')"
@@ -139,16 +142,23 @@ const bindTarget = ref(null);
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-white/5">
-                                <tr v-for="onu in snapshot.onus" :key="onu.serial_number"
+                                <tr v-for="onu in filteredOnus" :key="onu.serial_number"
                                     class="transition-colors duration-150 hover:bg-white/[0.03]">
-                                    <td class="px-4 py-3 font-mono text-xs text-slate-300">{{ onu.serial_number }}</td>
+                                    <td class="px-4 py-3 font-mono text-xs text-slate-300">
+                                        {{ onu.serial_number }}
+                                        <UnconfiguredOnuRegistration
+                                            v-if="onu.registered"
+                                            :olt-id="olt.id"
+                                            :registrations="onu.disabled_registrations"
+                                        />
+                                    </td>
                                     <td class="px-4 py-3 text-xs text-slate-300">{{ onu.model || '—' }}</td>
                                     <td class="px-4 py-3 text-xs text-slate-200">
                                         <span v-if="onu.slot && onu.port">Slot {{ onu.slot }} Port {{ onu.port }}</span>
                                         <span v-else class="text-slate-400">-</span>
                                     </td>
                                     <td class="px-4 py-3">
-                                        <div class="flex justify-center gap-2">
+                                        <div v-if="!onu.disabled_registrations?.length" class="flex justify-center gap-2">
                                             <IconButton
                                                 variant="primary"
                                                 :title="$t('common.register_onu')"
@@ -173,7 +183,7 @@ const bindTarget = ref(null);
                             </tbody>
                         </table>
                         </div>
-                    </template>
+                    </UnconfiguredOnuList>
                 </div>
             </div>
         </div>

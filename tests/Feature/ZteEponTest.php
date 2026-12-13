@@ -478,6 +478,14 @@ class ZteEponTest extends TestCase
         $this->assertSame('1C:18:4A:0D:D3:0F', $rows[0]['serial_number']);
         $this->assertSame('epon', $rows[0]['pon_type']);
         $this->assertSame(3, $rows[0]['suggested_onu_id']);
+
+        $olt->refresh();
+        $snapshot = $olt->last_test_result;
+        $snapshot['port_onus']['3_1']['onus'][0]['serial_number'] = strtolower($rows[0]['serial_number']);
+        $olt->update(['last_test_result' => $snapshot]);
+
+        $this->get(route('smartolt.unconfigured', $olt))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('snapshot.onus.0.registered', true));
     }
 
     public function test_api_rename_and_register_on_epon_port(): void

@@ -1,5 +1,20 @@
 # Worklog
 
+## 2026-12-13 — Fixed — Registrasi ONU pada hasil discovery
+
+- Tambahkan filter Semua, Kandidat Baru, dan Sudah Terdaftar di halaman
+  Unconfigured global dan per OLT. Tampilkan lencana Terdaftar · Disable
+  beserta tautan ke port registrasi dan ONU ID.
+- Pada C300/C320, cocokkan SN dan status admin GPON lewat satu sesi Telnet
+  saat Refresh Discovery. Pakai hasil tersebut di kolom Admin untuk ONU
+  offline yang masih cocok SN dan posisinya. Perubahan status lewat NMS
+  menghapus hasil verifikasi lama untuk posisi itu.
+- Paket operasional lulus 1.050 tes Laravel dan 91 tes Vitest. Build, Pint,
+  cache rute, kunci ID/EN, dan audit UI lulus. Metrik audit UI setara baseline
+  dan tidak ada pelanggaran pada berkas yang berubah. Chromium menguji
+  filter, tautan port, kolom Admin, dan editor sysName dengan perangkat
+  simulasi pada desktop gelap Indonesia dan ponsel terang Inggris.
+
 ## 2026-12-13 — Created — Edit sysName ZTE C300/C320 dari Ringkasan OLT
 
 - Staf pusat dan mitra pemilik OLT dapat mengubah `sysName` dari panel System

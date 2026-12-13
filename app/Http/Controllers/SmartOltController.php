@@ -1052,7 +1052,7 @@ class SmartOltController extends Controller
                 $onu['admin_state'] = $active ? 'active' : 'disabled';
 
                 return $onu;
-            });
+            }, clearDiscoveryAdminState: true);
 
             return redirect()
                 ->route('smartolt.port-onus', [$olt, $slot, $port])
@@ -2858,7 +2858,10 @@ class SmartOltController extends Controller
      */
     private function serializePortOnusSnapshot(SnmpOlt $olt, int $slot, int $port): array
     {
-        $snapshot = data_get($olt->last_test_result ?? [], "port_onus.{$slot}_{$port}", []);
+        $inventory = $olt->last_test_result ?? [];
+        $snapshot = data_get($inventory, "port_onus.{$slot}_{$port}", []);
+        $cliAdminStates = data_get($inventory, 'unconfigured_onus.cli_admin_states', []);
+        $isEpon = ($snapshot['pon_type'] ?? null) === 'epon';
 
         return [
             'ok' => (bool) data_get($snapshot, 'ok', false),
@@ -2870,7 +2873,20 @@ class SmartOltController extends Controller
             // "bersih" (bukan sentinel/serial/interface eco) konsisten dengan ONU Monitoring, yang
             // sudah memakai fungsi yang sama lewat OnuInventoryService::normalize().
             'onus' => array_map(
-                fn (array $onu) => [...$onu, 'customer_name' => SmartOltSupport::customerNameFromOnu($onu)],
+                function (array $onu) use ($slot, $port, $cliAdminStates, $isEpon): array {
+                    if ($cliAdminStates !== [] && ! $isEpon && ($onu['pon_type'] ?? null) !== 'epon' && ! ($onu['online'] ?? false)) {
+                        // Pada C300, SNMP dapat melaporkan active untuk ONU yang dipastikan shutdown oleh CLI.
+                        $iface = SmartOltSupport::onuInterfaceId($slot, $port, (int) ($onu['onu_id'] ?? 0));
+                        $verified = $cliAdminStates[$iface] ?? null;
+                        if (($verified['admin_state'] ?? null) === 'disabled'
+                            && $verified['serial_number'] === OnuPreregisterService::normalizeSerial((string) ($onu['serial_number'] ?? ''))) {
+                            $onu['admin_state'] = 'disabled';
+                            $onu['admin_state_code'] = 2;
+                        }
+                    }
+
+                    return [...$onu, 'customer_name' => SmartOltSupport::customerNameFromOnu($onu)];
+                },
                 data_get($snapshot, 'onus', []),
             ),
             'rx_power' => data_get($snapshot, 'rx_power', []),
@@ -2886,16 +2902,61 @@ class SmartOltController extends Controller
      */
     private function serializeUnconfiguredSnapshot(SnmpOlt $olt): array
     {
-        $snapshot = data_get($olt->last_test_result ?? [], 'unconfigured_onus', []);
+        $inventory = $olt->last_test_result ?? [];
+        $snapshot = $inventory['unconfigured_onus'] ?? [];
+        $onus = $snapshot['onus'] ?? [];
 
         return [
             'ok' => (bool) data_get($snapshot, 'ok', false),
-            'onus' => data_get($snapshot, 'onus', []),
+            'onus' => $this->withRegistrations($onus, $inventory['port_onus'] ?? [], $snapshot['cli_admin_states'] ?? []),
             'count' => data_get($snapshot, 'count', 0),
             'latency_ms' => data_get($snapshot, 'latency_ms'),
             'error' => data_get($snapshot, 'error'),
             'refreshed_at' => data_get($snapshot, 'refreshed_at'),
         ];
+    }
+
+    /**
+     * Cocokkan SN discovery dengan registrasi ONU pada OLT ini serta tandai posisi yang disable.
+     * Satu SN bisa punya beberapa posisi setelah operasi Salin ONU.
+     *
+     * @param  array<int, array<string, mixed>>  $discovered
+     * @param  array<string, array<string, mixed>>  $ports
+     * @param  array<string, array{serial_number:string, admin_state:string}>  $cliAdminStates
+     * @return array<int, array<string, mixed>>
+     */
+    private function withRegistrations(array $discovered, array $ports, array $cliAdminStates): array
+    {
+        $gpon = UnconfiguredOnuDiscovery::matchingRegistrations($discovered, $ports);
+        $epon = UnconfiguredOnuDiscovery::matchingRegistrations($discovered, $ports, 'epon');
+
+        foreach ($discovered as &$onu) {
+            $serial = OnuPreregisterService::normalizeSerial((string) ($onu['serial_number'] ?? ''));
+            $onu['registered'] = false;
+            $onu['disabled_registrations'] = [];
+            if (($onu['pon_type'] ?? null) === 'epon') {
+                $onu['registered'] = ! empty($epon[$serial]);
+
+                continue;
+            }
+
+            foreach ($gpon[$serial] ?? [] as $entry) {
+                $iface = SmartOltSupport::onuInterfaceId($entry['slot'], $entry['port'], $entry['onu_id']);
+                $live = $cliAdminStates[$iface] ?? null;
+                if ($live !== null && $live['serial_number'] !== $serial) {
+                    continue;
+                }
+
+                $onu['registered'] = true;
+                $state = $live['admin_state'] ?? $entry['admin_state'];
+                if ($state === 'disabled') {
+                    unset($entry['admin_state']);
+                    $onu['disabled_registrations'][] = $entry;
+                }
+            }
+        }
+
+        return $discovered;
     }
 
     /**
@@ -2995,7 +3056,7 @@ class SmartOltController extends Controller
     /**
      * @param  callable(array<string, mixed>): array<string, mixed>  $mutator
      */
-    private function mutateCachedOnu(SnmpOlt $olt, int $slot, int $port, int $onuId, callable $mutator): void
+    private function mutateCachedOnu(SnmpOlt $olt, int $slot, int $port, int $onuId, callable $mutator, bool $clearDiscoveryAdminState = false): void
     {
         $snapshot = $olt->last_test_result ?? [];
         $path = "port_onus.{$slot}_{$port}.onus";
@@ -3012,6 +3073,11 @@ class SmartOltController extends Controller
         }
 
         data_set($snapshot, $path, $onus);
+        if ($clearDiscoveryAdminState) {
+            // Hasil Refresh Discovery mendahului perubahan status yang baru diterapkan.
+            $interface = SmartOltSupport::onuInterfaceId($slot, $port, $onuId);
+            unset($snapshot['unconfigured_onus']['cli_admin_states'][$interface]);
+        }
 
         $olt->forceFill(['last_test_result' => $snapshot])->save();
     }

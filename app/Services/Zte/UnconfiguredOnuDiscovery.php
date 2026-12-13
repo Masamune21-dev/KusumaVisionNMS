@@ -5,6 +5,8 @@ namespace App\Services\Zte;
 use App\Models\SnmpOlt;
 use App\Services\Snmp\OltSnmpClient;
 use App\Services\Zte\Epon\ZteEponInventoryService;
+use App\Services\ZteOnuDetailService;
+use App\Support\SmartOltSupport;
 use Carbon\CarbonInterface;
 
 /**
@@ -25,6 +27,7 @@ class UnconfiguredOnuDiscovery
     public function __construct(
         private readonly OltSnmpClient $client,
         private readonly ?ZteEponInventoryService $epon = null,
+        private readonly ?ZteOnuDetailService $details = null,
     ) {}
 
     /**
@@ -38,6 +41,18 @@ class UnconfiguredOnuDiscovery
         $result['refreshed_at'] = $now->toIso8601String();
 
         $snapshot = $olt->last_test_result ?? [];
+        $model = implode(' ', [$olt->vendor, data_get($snapshot, 'system.sys_descr'), $olt->name]);
+        if (($result['ok'] ?? false) && ! $olt->is_demo && $olt->cli_transport === 'telnet' && $olt->cli_username && $olt->cli_password
+            && SmartOltSupport::isC300OrC320($model) && ! SmartOltSupport::isC600($olt, $snapshot)) {
+            // Pada C300, SNMP bisa melaporkan enable untuk ONU berkonfigurasi shutdown.
+            $registrations = self::matchingRegistrations($result['onus'] ?? [], $snapshot['port_onus'] ?? []);
+            $result['cli_admin_states'] = ($this->details ?? app(ZteOnuDetailService::class))
+                ->adminStates($olt, array_merge(...array_values($registrations)));
+        }
+
+        // Baca snapshot lagi setelah I/O perangkat agar tidak menulis balik inventaris awal.
+        $olt->refresh();
+        $snapshot = $olt->last_test_result ?? [];
         [$result, $seen] = self::stamp($result, $snapshot[self::SEEN_KEY] ?? null, $now);
 
         data_set($snapshot, 'unconfigured_onus', $result);
@@ -48,6 +63,51 @@ class UnconfiguredOnuDiscovery
         $olt->forceFill(['last_test_result' => $snapshot])->save();
 
         return $result;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $discovered
+     * @param  array<string, array<string, mixed>>  $ports
+     * @return array<string, array<int, array{slot:int, port:int, onu_id:int, admin_state:string}>>
+     */
+    public static function matchingRegistrations(array $discovered, array $ports, string $ponType = 'gpon'): array
+    {
+        $matches = [];
+        foreach ($discovered as $row) {
+            $serial = OnuPreregisterService::normalizeSerial((string) ($row['serial_number'] ?? ''));
+            if ($serial !== '' && ($row['pon_type'] ?? 'gpon') === $ponType) {
+                $matches[$serial] = [];
+            }
+        }
+
+        if ($matches === []) {
+            return [];
+        }
+
+        foreach ($ports as $key => $entry) {
+            [$keySlot, $keyPort] = array_pad(explode('_', (string) $key, 2), 2, null);
+            $slot = (int) ($entry['slot'] ?? $keySlot);
+            $port = (int) ($entry['port'] ?? $keyPort);
+
+            foreach ($entry['onus'] ?? [] as $registered) {
+                if (($registered['pon_type'] ?? $entry['pon_type'] ?? 'gpon') !== $ponType) {
+                    continue;
+                }
+
+                $serial = OnuPreregisterService::normalizeSerial((string) ($registered['serial_number'] ?? ''));
+                $onuId = (int) ($registered['onu_id'] ?? 0);
+                if (isset($matches[$serial]) && $slot > 0 && $port > 0 && $onuId > 0) {
+                    $matches[$serial][] = [
+                        'slot' => $slot,
+                        'port' => $port,
+                        'onu_id' => $onuId,
+                        'admin_state' => $registered['admin_state'] ?? 'unknown',
+                    ];
+                }
+            }
+        }
+
+        return $matches;
     }
 
     /**
