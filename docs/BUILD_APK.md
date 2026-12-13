@@ -42,7 +42,7 @@ menghasilkan satu `app-release.apk` universal yang lebih besar.
 SDK (platform android-35/36, build-tools 35/36), Gradle 9.x, AGP 9.x, Kotlin 2.3.x.
 `applicationId` = `net.kusumavision.nms`, minSdk = bawaan Flutter (`flutter.minSdkVersion` = **API 24,
 Android 7.0** di Flutter 3.44; Firebase Messaging sendiri butuh ≥ API 23). Versi aplikasi saat ini:
-**1.8.5+29** (`mobile/pubspec.yaml`).
+**1.9.0+30** (`mobile/pubspec.yaml`).
 
 ---
 
@@ -55,7 +55,7 @@ Install toolchain (JDK17 + Android SDK + Flutter)   ← sekali saja per mesin
 flutter doctor  →  pastikan semua ✓
         │
         ▼
-bin/build-apk.sh  (set API_BASE_URL ke server Anda)
+bin/build-apk.sh  (APK umum, alamat diisi di aplikasi)
         │
         ▼
 app-release.apk  →  salin ke HP  →  install (sideload)
@@ -166,20 +166,21 @@ Untuk build **APK Android** tidak perlu Xcode (Xcode hanya untuk build iOS, yang
 
 ### Cara cepat (skrip repo)
 
-Dari **root repo**, set `API_BASE_URL` ke URL API server NMS Anda (**wajib** — tidak ada nilai bawaan;
-skrip berhenti bila kosong, dan APK yang dibangun manual tanpa `--dart-define=API_BASE_URL` hanya
-menampilkan pesan "alamat server belum diatur"):
+Dari **root repo**, bangun APK umum. Pengguna mengisi alamat HTTPS server NMS saat pertama membuka aplikasi.
+
+```bash
+bash bin/build-apk.sh
+```
+
+Untuk APK khusus satu instalasi, isi `API_BASE_URL` saat build:
 
 ```bash
 API_BASE_URL=https://nms.domain-anda.com/api/v1 bash bin/build-apk.sh
 ```
 
-Skrip [`bin/build-apk.sh`](../bin/build-apk.sh) melakukan: `flutter pub get` → `flutter analyze` →
-`flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64` (dengan
-`--dart-define=API_BASE_URL=...`) → menyalin hasil ke `public/downloads/kusumavision-nms.apk` (arm64) dan
-`public/downloads/kusumavision-nms-arm32.apk` (arm32) agar bisa **diunduh langsung dari NMS** (lihat
-[§7](#7-install-apk-di-hp)). Berkas di `public/downloads/` **selalu ditimpa** — itulah APK yang langsung
-diunduh pengguna.
+Skrip menjalankan analisis Flutter, membangun APK arm64 dan arm32, lalu menyalinnya ke
+`public/downloads/kusumavision-nms.apk` dan `public/downloads/kusumavision-nms-arm32.apk`.
+Jalankan dari checkout yang ingin Anda gunakan untuk melayani unduhan karena berkas tujuan ditimpa.
 
 Skrip sudah menyetel `JAVA_HOME`, `ANDROID_SDK_ROOT`, dan `PATH` ke `/opt` — sesuaikan bila toolchain
 Anda di lokasi lain (mis. Windows/macOS, jalankan cara manual di bawah).
@@ -189,14 +190,13 @@ Anda di lokasi lain (mis. Windows/macOS, jalankan cara manual di bawah).
 ```bash
 cd mobile
 flutter pub get
-flutter build apk --release --dart-define=API_BASE_URL=https://<host>/api/v1
+flutter build apk --release
 ```
 
 Hasil: `mobile/build/app/outputs/flutter-apk/app-release.apk`.
 
-> **`API_BASE_URL` itu WAJIB & permanen di APK.** Nilai ini di-*compile* ke dalam APK — kalau salah,
-> aplikasi tak bisa login. Untuk banyak lokasi dengan server berbeda, build APK terpisah per URL
-> (atau arahkan semua ke satu domain publik).
+APK standar menerima alamat HTTPS di layar awal. Saat di layar login, **Ubah server** mengganti konfigurasi
+dan aplikasi meminta sesi baru. Build khusus tetap dapat memakai `--dart-define=API_BASE_URL=https://nms.domain-anda.com/api/v1`.
 
 ### ⚠️ Wajib bump versi tiap rilis
 
@@ -240,8 +240,8 @@ tak bisa merilis update yang dianggap "aplikasi sama" oleh Android.
    *"Install unknown apps"* untuk browser/File Manager yang dipakai → **Izinkan**.
    (Android 8+: Setelan → Aplikasi → [browser] → Instal aplikasi tak dikenal → aktifkan.)
 3. **Buka & install** APK, lalu jalankan aplikasi.
-4. **Login** dengan URL API sudah tertanam (dari `API_BASE_URL` saat build) memakai akun NMS (email +
-   password yang sama dengan web). Akun **demo** hanya bisa melihat.
+4. Isi alamat HTTPS server jika aplikasi menampilkan **Hubungkan ke NMS**. Login dengan email dan kata
+   sandi akun NMS yang sama dengan web. Akun **demo** hanya bisa melihat.
 
 > **Sesi aplikasi** memakai token Sanctum yang berlaku selama `SANCTUM_EXPIRATION` (bawaan `.env.example`
 > 43200 menit = 30 hari; kosong = tanpa kedaluwarsa), lalu aplikasi meminta login ulang. Sesi juga berakhir
@@ -290,8 +290,7 @@ Tanpa langkah di atas, aplikasi tetap berjalan penuh — hanya push yang non-akt
 | `Android sdkmanager tool not found` / `cmdline-tools component is missing` | Command-line tools belum terpasang / salah folder. Harus di `.../cmdline-tools/latest/`. Ulangi [§4a](#4a-linux-ubuntu--debian--vps-headless) langkah 2. |
 | `Android license status unknown` di `flutter doctor` | Belum terima lisensi. Jalankan `yes \| sdkmanager --licenses` (Linux) atau `flutter doctor --android-licenses` (Windows). |
 | `Unsupported Java` / butuh Java 17 | JDK bukan 17. Set `JAVA_HOME` ke `java-17-openjdk`. |
-| APK terpasang tapi tak bisa login | `API_BASE_URL` salah saat build, API v1 dimatikan di server (`$apiEnabled` di `routes/api.php`), atau HP tak bisa menjangkau server. |
-| Aplikasi hanya menampilkan "alamat server belum diatur" | APK dibangun tanpa `--dart-define=API_BASE_URL`. Build ulang dengan nilai itu ([§5](#5-build-apk)). |
+| APK terpasang tapi tak bisa login | Alamat server salah, API v1 dimatikan di server (`$apiEnabled` di `routes/api.php`), atau HP tak bisa menjangkau server. |
 | Android menolak update ("app not installed") | `versionCode` sama / signature beda. Bump `version:` di `pubspec.yaml`; pastikan pakai keystore yang sama ([§5](#5-build-apk), [§6](#6-signing-rilis)). |
 | `flutter analyze` gagal → build berhenti | Perbaiki error yang dilaporkan, atau build manual (`flutter build apk --release ...`) untuk lewati `analyze`. |
 

@@ -16,7 +16,11 @@ import '../widgets/nms_logo.dart';
 @pragma('vm:entry-point')
 Future<void> _bgHandler(RemoteMessage message) async {}
 
-final fcmServiceProvider = Provider<FcmService>((ref) => FcmService(ref));
+final fcmServiceProvider = Provider<FcmService>((ref) {
+  final service = FcmService(ref);
+  ref.onDispose(service.dispose);
+  return service;
+});
 
 /// Firebase Cloud Messaging: registrasi token, channel 'alarms', tampilkan
 /// notifikasi saat foreground, dan deep-link saat notifikasi di-tap.
@@ -30,6 +34,15 @@ class FcmService {
 
   /// Satu langganan saja — dulu tiap login menambah listener onTokenRefresh baru.
   StreamSubscription<String>? _refreshSub;
+  StreamSubscription<RemoteMessage>? _messageSub, _openSub;
+  bool _disposed = false;
+
+  void dispose() {
+    _disposed = true;
+    unawaited(_refreshSub?.cancel());
+    unawaited(_messageSub?.cancel());
+    unawaited(_openSub?.cancel());
+  }
 
   static bool available = false;
   static final FlutterLocalNotificationsPlugin _local = FlutterLocalNotificationsPlugin();
@@ -69,7 +82,7 @@ class FcmService {
   void wireHandlers(GoRouter router) {
     if (!available) return;
 
-    FirebaseMessaging.onMessage.listen((m) {
+    _messageSub ??= FirebaseMessaging.onMessage.listen((m) {
       final n = m.notification;
       if (n == null) return;
       _local.show(
@@ -90,9 +103,9 @@ class FcmService {
       );
     });
 
-    FirebaseMessaging.onMessageOpenedApp.listen((m) => _routeFromData(router, m.data));
+    _openSub ??= FirebaseMessaging.onMessageOpenedApp.listen((m) => _routeFromData(router, m.data));
     FirebaseMessaging.instance.getInitialMessage().then((m) {
-      if (m != null) _routeFromData(router, m.data);
+      if (!_disposed && m != null) _routeFromData(router, m.data);
     });
   }
 
@@ -102,7 +115,8 @@ class FcmService {
     try {
       await FirebaseMessaging.instance.requestPermission();
       final token = await FirebaseMessaging.instance.getToken();
-      if (token != null) await _register(token);
+      if (token != null && !_disposed) await _register(token);
+      if (_disposed) return;
 
       _refreshSub ??= FirebaseMessaging.instance.onTokenRefresh.listen((t) => _register(t));
     } catch (e) {

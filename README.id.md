@@ -59,7 +59,7 @@ Platform manajemen jaringan FTTH berbasis web untuk mengelola OLT **ZTE C300/C32
 - **Jembatan TR-069 / GenieACS (opsional)** — hubungkan server GenieACS yang sudah ada lewat NBI-nya untuk menautkan tiap ONU ke device TR-069-nya (serial sama persis, MAC PON toleransi ±1, atau disematkan manual), menampilkan **lencana ACS** beserta username PPPoE & IP manajemen di tabel ONU, melihat **perangkat yang benar-benar tersambung** di balik ONU (klien aktif saja — tabel `Hosts` mentah adalah daftar sewa DHCP), dan **mengubah SSID & kata sandi WiFi** dari dasbor atau REST API. Pin manual menyimpan *identitas* ONU, bukan slot/port-nya, jadi pasangan ikut berpindah saat ONU dipindah port dan dilepas saat ONU diganti unit baru. Khusus admin & operator. NBI GenieACS tidak punya autentikasi sendiri — taruh di jaringan privat, jangan pernah di internet.
 - **Tampilan** — **tema gelap / terang / ikuti sistem** (termasuk halaman login), sidebar berkelompok, tombol/dialog/lencana seragam, dwibahasa (Indonesia / Inggris) — termasuk pesan error dari server.
 - **Administrasi** — RBAC (admin/operator/partner/demo; partner tidak bisa mengubah koneksi OLT bersama maupun membuka CLI-nya), audit log immutable, report CSV/PDF, backup config OLT terjadwal + save config ke memori OLT (semua vendor), **REST API v1** untuk integrasi.
-- **Aplikasi Android (1.8.5)** — monitoring (termasuk deskripsi port), status ONU beserta sebab down-nya (LOS / Dying Gasp / …), registrasi ONU, reboot/rename, ODP & peta, tema gelap/terang, alarm + push notification yang membuka ONU terdampak; push langsung berhenti begitu ponsel logout ([`mobile/`](mobile/), Flutter).
+- **Aplikasi Android (1.9.0)** — konfigurasi alamat server, peta dan inventaris FTTH, filter registrasi dan koreksi Admin ONU, edit sysName ZTE C300/C320, serta GenieACS dan notifikasi push opsional ([`mobile/`](mobile/), Flutter).
 
 **Stack:** Laravel 12 (PHP 8.3) + Vue 3/Inertia + TailwindCSS · PostgreSQL + Redis · Go SNMP poller · SNMP v1/v2c + CLI Telnet · Flutter (Android).
 
@@ -125,7 +125,7 @@ Skrip aman dijalankan ulang (idempotent). Verifikasi: `bash scripts/check-requir
 
 > 📖 Minimum spek, instalasi manual langkah-demi-langkah, dan troubleshooting: **[`docs/INSTALL.md`](docs/INSTALL.md)**.
 > 🔒 Supaya bisa dibuka lewat **HTTPS** (certbot, Cloudflare, Cloudflare Tunnel, Docker): **[`docs/HTTPS.md`](docs/HTTPS.md)**.
-> Aplikasi **Android (APK)**: APK dibangun untuk server Anda sendiri — isi `API_BASE_URL` saat build ([`docs/BUILD_APK.md`](docs/BUILD_APK.md)). Setelah admin menaruh hasil build di server, pengguna bisa mengunduhnya dari `https://<host>/downloads/kusumavision-nms.apk` (juga tersedia di **Pengaturan → Umum**).
+> Aplikasi **Android (APK)**: isi alamat server NMS saat aplikasi pertama dibuka ([`docs/BUILD_APK.md`](docs/BUILD_APK.md)). Setelah admin menaruh hasil build di server, pengguna bisa mengunduhnya dari `https://<host>/downloads/kusumavision-nms.apk` (juga tersedia di **Pengaturan → Umum**).
 
 ### Update ke versi baru
 

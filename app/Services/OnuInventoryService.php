@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\OnuOdpLink;
 use App\Models\SnmpOlt;
 use App\Services\Genieacs\GenieacsMapService;
+use App\Support\OnuDiscoveryState;
 use App\Support\SmartOltSupport;
 use Illuminate\Support\Collection;
 
@@ -87,12 +88,16 @@ class OnuInventoryService
     public function forPort(SnmpOlt $olt, int $slot, int $port): array
     {
         $routePrefix = $this->routePrefix($olt);
-        $entry = data_get($this->snapshot($olt), "port_onus.{$slot}_{$port}", []);
+        $snapshot = $this->snapshot($olt);
+        $entry = data_get($snapshot, "port_onus.{$slot}_{$port}", []);
+        $cliAdminStates = data_get($snapshot, 'unconfigured_onus.cli_admin_states', []);
+        $isEpon = ($entry['pon_type'] ?? null) === 'epon';
         $odpMap = $this->odpLookupMap([$olt->id], $slot, $port);
         $acsMap = $this->genieacsMap->forOlts([$olt->id], $slot, $port);
 
         $onus = [];
         foreach (data_get($entry, 'onus', []) as $onu) {
+            $onu = OnuDiscoveryState::verifiedAdminState($onu, $slot, $port, $cliAdminStates, $isEpon);
             $onus[] = $this->normalize($olt, $routePrefix, $onu, $odpMap, $acsMap);
         }
 
@@ -122,14 +127,21 @@ class OnuInventoryService
     {
         $routePrefix = $this->routePrefix($olt);
 
-        $onus = data_get($this->snapshot($olt), "port_onus.{$slot}_{$port}.onus", []);
+        $snapshot = $this->snapshot($olt);
+        $entry = data_get($snapshot, "port_onus.{$slot}_{$port}", []);
 
-        foreach ($onus as $onu) {
+        foreach ($entry['onus'] ?? [] as $onu) {
             if ((int) ($onu['onu_id'] ?? 0) === $onuId) {
                 return $this->normalize(
                     $olt,
                     $routePrefix,
-                    $onu,
+                    OnuDiscoveryState::verifiedAdminState(
+                        $onu,
+                        $slot,
+                        $port,
+                        data_get($snapshot, 'unconfigured_onus.cli_admin_states', []),
+                        ($entry['pon_type'] ?? null) === 'epon',
+                    ),
                     $withOdp ? $this->odpLookupMap([$olt->id], $slot, $port) : [],
                     $withAcs ? $this->genieacsMap->forOlts([$olt->id], $slot, $port) : [],
                 );
@@ -208,8 +220,8 @@ class OnuInventoryService
      */
     /**
      * @param  array<string, array<string, mixed>>  $acsMap  Penanda ter-ACS, ber-key
-     *   "oltId.slot.port.onuId". Sengaja diberikan pemanggil (bukan di-query di
-     *   sini) karena metode ini dipanggil di dalam loop ribuan ONU.
+     *                                                       "oltId.slot.port.onuId". Sengaja diberikan pemanggil (bukan di-query di
+     *                                                       sini) karena metode ini dipanggil di dalam loop ribuan ONU.
      */
     private function normalize(SnmpOlt $olt, string $routePrefix, array $onu, array $odpMap = [], array $acsMap = []): array
     {

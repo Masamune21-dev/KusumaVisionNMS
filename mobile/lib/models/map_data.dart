@@ -1,5 +1,6 @@
 import '../core/json.dart';
 import 'odp.dart';
+import 'ftth.dart';
 
 /// Pin ONU pelanggan di peta (`GET /map` → `data.pins`).
 class MapPin {
@@ -145,6 +146,8 @@ class MapData {
     required this.centerLat,
     required this.centerLng,
     required this.centerZoom,
+    this.ftth = const [],
+    this.nodeLinks = const [],
   });
 
   final List<MapPin> pins;
@@ -153,11 +156,25 @@ class MapData {
   final double centerLat, centerLng;
   final double centerZoom;
 
-  bool get isEmpty => pins.isEmpty && odps.isEmpty;
+  final List<FtthAsset> ftth;
+  final List<({int from, int to})> nodeLinks;
+
+  bool get isEmpty => pins.isEmpty && odps.isEmpty && ftth.isEmpty;
 
   factory MapData.fromJson(Map<String, dynamic> j) {
-    final center = (j['default_center'] ?? {}) as Map<String, dynamic>;
+    final center = j['default_center'] as Map<String, dynamic>? ?? const <String, dynamic>{};
+    Iterable<Map<String, dynamic>> rows(String key) => (j[key] as List? ?? const []).whereType<Map<String, dynamic>>();
     return MapData(
+      ftth: [
+        for (final node in rows('ftth_nodes')) FtthAsset(node['type'] == 'otb' ? FtthKind.otb : FtthKind.odc, node),
+        for (final cable in rows('ftth_cables')) FtthAsset(FtthKind.cable, cable),
+        for (final splice in rows('ftth_splices')) FtthAsset(FtthKind.splice, splice),
+        for (final record in rows('ftth_records')) FtthAsset(FtthKind.record, record),
+      ],
+      nodeLinks: [
+        for (final link in rows('ftth_node_links'))
+          (from: J.asInt(link['from_node_id']), to: J.asInt(link['to_node_id'])),
+      ],
       pins: ((j['pins'] ?? []) as List)
           .map((e) => MapPin.fromJson(e as Map<String, dynamic>))
           .toList(),

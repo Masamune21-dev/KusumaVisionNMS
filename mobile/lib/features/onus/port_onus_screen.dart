@@ -249,6 +249,9 @@ class _OnuRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: AppColors.muted, fontSize: 12, fontFeatures: _tnum),
                 ),
+                if (onu.adminState == 'active' || onu.adminState.startsWith('disab'))
+                  Text('Admin · ${onu.adminState}',
+                      style: TextStyle(color: AppColors.muted, fontSize: 12)),
                 if (onu.odpName != null) ...[
                   const SizedBox(height: 5),
                   OdpChip(name: onu.odpName!, odpId: onu.odpId),

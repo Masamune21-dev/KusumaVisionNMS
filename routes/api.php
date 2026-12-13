@@ -125,6 +125,9 @@ Route::prefix('v1')->group(function () {
             Route::post('olts/{olt}/register', [OnuRegistrationController::class, 'store'])
                 ->middleware('olt.config-changed')->name('api.olts.register');
 
+            Route::put('olts/{olt}/system-name', [OltController::class, 'updateSystemName'])
+                ->middleware('throttle:olt-refresh')->name('api.olts.system-name.update');
+
             Route::post('olts/{olt}/unconfigured/refresh', [OnuActionController::class, 'refreshUnconfigured'])
                 ->name('api.olts.unconfigured.refresh');
             Route::post('olts/{olt}/ports/{slot}/{port}/refresh', [OnuActionController::class, 'refreshPort'])

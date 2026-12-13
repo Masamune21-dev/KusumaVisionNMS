@@ -3,15 +3,16 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdateOltSystemNameRequest;
 use App\Models\SmartOltInterfaceStatus;
 use App\Models\SnmpOlt;
 use App\Services\OltPortLabelService;
+use App\Services\Zte\OltSystemNameService;
 use App\Support\SmartOltSupport;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Read-only API inventaris & status OLT (data dari snapshot polling terakhir,
- * field `snmp_olts.last_test_result`). Tidak menyentuh perangkat secara live.
+ * API inventaris, status, dan pengelolaan identitas OLT.
  */
 class OltController extends Controller
 {
@@ -72,11 +73,15 @@ class OltController extends Controller
             data_get($result, 'system.sys_object_id'),
         );
 
+        $capabilities = SmartOltSupport::capabilities($driver, $olt);
+
         return response()->json([
             'data' => array_merge($this->summary($olt), [
                 // Peta kapabilitas per-driver — klien pakai untuk menampilkan/menyembunyikan
                 // aksi (registrasi ZTE-only, reboot/rename, unconfigured discovery, dll).
-                'capabilities' => SmartOltSupport::capabilities($driver, $olt),
+                'capabilities' => $capabilities,
+                'can_write_system_name' => (bool) request()->user()?->canEditOltConnection($olt)
+                    && ($capabilities['supports_system_name_write'] ?? false),
                 'system' => [
                     'sys_name' => data_get($result, 'system.sys_name'),
                     'sys_descr' => data_get($result, 'system.sys_descr'),
@@ -86,6 +91,21 @@ class OltController extends Controller
                 'ports' => $ports->all(),
             ]),
         ]);
+    }
+
+    public function updateSystemName(UpdateOltSystemNameRequest $request, SnmpOlt $olt, OltSystemNameService $service): JsonResponse
+    {
+        $driver = SmartOltSupport::driverKey(
+            $olt,
+            data_get($olt->last_test_result, 'system.sys_descr'),
+            data_get($olt->last_test_result, 'system.sys_object_id'),
+        );
+        abort_unless(SmartOltSupport::capabilities($driver, $olt)['supports_system_name_write'] ?? false, 403, __('olt.driver_action_unsupported'));
+
+        $name = $request->validated('sys_name');
+        $changed = $service->update($olt, $name);
+
+        return response()->json(['data' => ['sys_name' => $name, 'changed' => $changed]]);
     }
 
     /**

@@ -15,6 +15,7 @@ import '../../core/widgets/rx_power_badge.dart';
 import '../../core/widgets/status_chip.dart';
 import '../../data/read_providers.dart';
 import '../../models/map_data.dart';
+import '../../models/ftth.dart';
 import '../../models/odp.dart';
 import '../../theme/app_theme.dart';
 import '../odp/odp_color_sheet.dart';
@@ -36,19 +37,28 @@ class MapScreen extends ConsumerStatefulWidget {
 
 class _MapScreenState extends ConsumerState<MapScreen> {
   final _map = MapController();
+  final _cableHit = LayerHitNotifier<int>(null);
+
+  @override
+  void dispose() {
+    _cableHit.dispose();
+    _map.dispose();
+    super.dispose();
+  }
 
   /// Lapisan turunan (filter + garis + marker + titik) — dibangun ulang hanya saat
   /// data atau filter berubah. Membangunnya di tiap `build` membuat [PolylineLayer]
   /// menerima list baru sehingga cache proyeksinya selalu terbuang.
   _MapLayers? _layers;
 
-  _MapLayers _layersFor(MapData map, int? oltId, bool showOnus, bool showOdps) {
+  _MapLayers _layersFor(MapData map, int? oltId, bool showOnus, bool showOdps, bool showFtth) {
     final cached = _layers;
     if (cached != null &&
         identical(cached.source, map) &&
         cached.oltId == oltId &&
         cached.showOnus == showOnus &&
-        cached.showOdps == showOdps) {
+        cached.showOdps == showOdps &&
+        cached.showFtth == showFtth) {
       return cached;
     }
 
@@ -59,11 +69,49 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         ? map.odps.where((o) => oltId == null || o.oltId == oltId).toList()
         : <MapOdp>[];
 
+    bool matchesOlt(FtthAsset item) => oltId == null || item.oltId == oltId;
+    final ftth = showFtth ? map.ftth.where(matchesOlt).toList() : <FtthAsset>[];
+    // Titik sambung memakai OLT dari kabel terkait dan tidak punya OLT sendiri.
+    if (showFtth && oltId != null) {
+      final cableIds = ftth.where((item) => item.kind == FtthKind.cable).map((item) => item.id).toSet();
+      ftth.addAll(map.ftth.where((item) => item.kind == FtthKind.splice &&
+          (cableIds.contains(item.data['a_cable_id']) || cableIds.contains(item.data['b_cable_id']))));
+    }
+    final assetsOnMap = [for (final item in ftth) if (item.position case final point?) (item, point)];
+    final positions = <int, LatLng>{
+      for (final (item, point) in assetsOnMap)
+        if (item.kind == FtthKind.odc || item.kind == FtthKind.otb) item.id: point,
+      for (final item in odps) item.id: LatLng(item.latitude, item.longitude),
+    };
+    final routes = <Polyline<int>>[
+      for (final item in ftth.where((item) => item.kind == FtthKind.cable))
+        if (item.points case final points when points.length >= 2)
+          Polyline(points: points, color: odpColorOf(item.color), strokeWidth: 4, hitValue: item.id),
+      if (showFtth)
+        for (final link in map.nodeLinks)
+          if (positions[link.from] case final start?)
+            if (positions[link.to] case final end?)
+              Polyline(points: [start, end], color: AppColors.primary.withValues(alpha: 0.6), strokeWidth: 2),
+    ];
+
     return _layers = _MapLayers(
       source: map,
       oltId: oltId,
       showOnus: showOnus,
       showOdps: showOdps,
+      showFtth: showFtth,
+      assets: assetsOnMap,
+      ftthRoutes: routes,
+      ftthDots: [
+        for (final (item, point) in assetsOnMap)
+          CircleMarker(
+            point: point,
+            radius: 6,
+            color: _ftthColor(item),
+            borderColor: Colors.white,
+            borderStrokeWidth: 1.5,
+          ),
+      ],
       pins: pins,
       odps: odps,
       cables: _cables(odps),
@@ -113,6 +161,44 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 
+  Color _ftthColor(FtthAsset item) => switch (item.kind) {
+    FtthKind.otb => item.color == null ? AppColors.primary : odpColorOf(item.color),
+    FtthKind.odc => item.color == null ? AppColors.secondary : odpColorOf(item.color),
+    FtthKind.splice => AppColors.warning,
+    _ => AppColors.success,
+  };
+
+  void _openFtth(FtthAsset asset) {
+    if (asset.kind != FtthKind.splice) {
+      context.push(asset.kind.location(asset.id));
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(20),
+          children: [
+            Text(asset.title, style: Theme.of(context).textTheme.titleLarge),
+            for (final key in ['point_kind_label', 'a_label', 'b_label', 'notes'])
+              if (asset.data[key] case final String value when value.isNotEmpty)
+                Padding(padding: const EdgeInsets.only(top: 8), child: Text(value)),
+            if (asset.data['record_id'] case final int id)
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  this.context.push(FtthKind.record.location(id));
+                },
+                child: const Text('Buka catatan lapangan'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Ketuk peta di mode titik: buka pin/ODP terdekat dalam radius sentuh jari.
   /// (Di mode marker, ketukan pada pin sudah ditangkap GestureDetector-nya sendiri.)
   void _onMapTap(TapPosition tap, LatLng _) {
@@ -141,9 +227,18 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       consider(o, o.latitude, o.longitude);
     }
 
+    for (final (asset, point) in layers.assets) {
+      consider(asset, point.latitude, point.longitude);
+    }
+
     final target = hit;
     if (target is MapPin) _showPinSheet(target);
     if (target is MapOdp) _showOdpSheet(target);
+    if (target is FtthAsset) _openFtth(target);
+    if (target == null && layers.showFtth) {
+      final cable = _cableHit.value?.hitValues.firstOrNull;
+      if (cable != null) context.push(FtthKind.cable.location(cable));
+    }
   }
 
   /// Fokus yang diminta layar lain tapi belum sempat diterapkan (peta belum siap).
@@ -180,6 +275,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final oltId = ref.watch(mapOltFilterProvider);
     final showOnus = ref.watch(mapShowOnusProvider);
     final showOdps = ref.watch(mapShowOdpsProvider);
+    final showFtth = ref.watch(mapShowFtthProvider);
 
     ref.listen<MapFocus?>(mapFocusProvider, (_, next) {
       if (next == null) return;
@@ -196,7 +292,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         value: data,
         onRetry: () => ref.refresh(mapDataProvider),
         data: (map) {
-          final layers = _layersFor(map, oltId, showOnus, showOdps);
+          final layers = _layersFor(map, oltId, showOnus, showOdps, showFtth);
 
           return Stack(
             children: [
@@ -221,7 +317,10 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 children: [
                   _tileLayer(style),
                   if (layers.cables.isNotEmpty) PolylineLayer(polylines: layers.cables),
+                  if (layers.ftthRoutes.isNotEmpty)
+                    PolylineLayer<int>(polylines: layers.ftthRoutes, hitNotifier: _cableHit),
                   _PinLayer(layers: layers, kind: _PinLayerKind.dots),
+                  if (layers.ftthDots.isNotEmpty) CircleLayer(circles: layers.ftthDots),
                   _PinLayer(layers: layers, kind: _PinLayerKind.odps),
                   _PinLayer(layers: layers, kind: _PinLayerKind.pins),
                 ],
@@ -276,16 +375,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       context: context,
       // Di atas navbar shell (tab Peta hidup di navigator cabang, di bawah navbar).
       useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => Consumer(
         builder: (context, ref, _) {
           final style = ref.watch(mapTileStyleProvider);
           final showOnus = ref.watch(mapShowOnusProvider);
           final showOdps = ref.watch(mapShowOdpsProvider);
+          final showFtth = ref.watch(mapShowFtthProvider);
           final t = Theme.of(context).textTheme;
 
           return _SheetShell(
-            child: Column(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
+              child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -306,6 +410,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   onChanged: (v) => ref.read(mapShowOdpsProvider.notifier).state = v,
                 ),
                 const SizedBox(height: 10),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(LucideIcons.network, color: AppColors.primary),
+                  title: const Text('Infrastruktur FTTH'),
+                  subtitle: const Text('OTB, ODC, kabel, sambungan, dan catatan'),
+                  value: showFtth,
+                  onChanged: (v) => ref.read(mapShowFtthProvider.notifier).state = v,
+                ),
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    this.context.push('/ftth');
+                  },
+                  child: const Text('Buka inventaris FTTH'),
+                ),
                 Text('Gaya peta', style: t.labelMedium?.copyWith(color: AppColors.muted)),
                 const SizedBox(height: 8),
                 SegmentedButton<MapTileStyle>(
@@ -325,6 +444,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   ),
                 ),
               ],
+              ),
+              ),
             ),
           );
         },
@@ -602,6 +723,10 @@ class _MapLayers {
     required this.oltId,
     required this.showOnus,
     required this.showOdps,
+    required this.showFtth,
+    required this.assets,
+    required this.ftthRoutes,
+    required this.ftthDots,
     required this.pins,
     required this.odps,
     required this.cables,
@@ -612,7 +737,10 @@ class _MapLayers {
 
   final MapData source;
   final int? oltId;
-  final bool showOnus, showOdps;
+  final bool showOnus, showOdps, showFtth;
+  final List<(FtthAsset, LatLng)> assets;
+  final List<Polyline<int>> ftthRoutes;
+  final List<CircleMarker> ftthDots;
   final List<MapPin> pins;
   final List<MapOdp> odps;
   final List<Polyline> cables;

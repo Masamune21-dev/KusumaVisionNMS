@@ -150,6 +150,16 @@ class UnconfiguredFirstSeenTest extends TestCase
             ->where('snapshot.onus.0.admin_state', 'disabled')
             ->where('snapshot.onus.0.admin_state_code', 2));
 
+        $api = "/api/v1/olts/{$olt->id}";
+        $this->actingAs($user, 'sanctum')
+            ->getJson("$api/unconfigured")->assertOk()
+            ->assertJsonPath('data.0.registered', true)
+            ->assertJsonPath('data.0.disabled_registrations.0.onu_id', 7)
+            ->assertJsonPath('data.2.registered', false);
+        $this->getJson("$api/ports/3/1/onus")->assertOk()->assertJsonPath('data.0.admin_state', 'disabled');
+        $this->getJson("$api/onus/3/1/7")->assertOk()->assertJsonPath('data.admin_state', 'disabled');
+
+        $this->actingAs($user, 'web');
         $olt->refresh();
         $snapshot = $olt->last_test_result;
         $snapshot['port_onus']['3_1']['onus'][0]['serial_number'] = 'ZTEG0800FFFF';
@@ -182,6 +192,7 @@ class UnconfiguredFirstSeenTest extends TestCase
             ->postJson("/api/v1/olts/{$olt->id}/unconfigured/refresh")
             ->assertOk()
             ->assertJsonPath('data.onus.0.serial_number', 'ZTEG0800BBBB')
+            ->assertJsonPath('data.onus.0.registered', false)
             ->assertJsonPath('data.onus.1.first_seen_baseline', true);
 
         $this->actingAs($user, 'sanctum')

@@ -114,7 +114,10 @@ class OnuController extends Controller
             ], 404);
         }
 
-        return response()->json(['data' => $onu]);
+        return response()->json(['data' => [
+            ...$onu,
+            'can_manage_acs' => $onu['acs'] !== null && (bool) request()->user()?->canUseAcsCatalogOn($olt),
+        ]]);
     }
 
     /**

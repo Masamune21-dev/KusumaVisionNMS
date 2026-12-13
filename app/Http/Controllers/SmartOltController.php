@@ -43,6 +43,7 @@ use App\Services\ZteRemoteOnuService;
 use App\Services\ZteTr069BulkService;
 use App\Support\AuditLogger;
 use App\Support\CliOutputSanitizer;
+use App\Support\OnuDiscoveryState;
 use App\Support\SmartOltSupport;
 use App\Support\ZteEpon;
 use Illuminate\Http\JsonResponse;
@@ -2873,20 +2874,10 @@ class SmartOltController extends Controller
             // "bersih" (bukan sentinel/serial/interface eco) konsisten dengan ONU Monitoring, yang
             // sudah memakai fungsi yang sama lewat OnuInventoryService::normalize().
             'onus' => array_map(
-                function (array $onu) use ($slot, $port, $cliAdminStates, $isEpon): array {
-                    if ($cliAdminStates !== [] && ! $isEpon && ($onu['pon_type'] ?? null) !== 'epon' && ! ($onu['online'] ?? false)) {
-                        // Pada C300, SNMP dapat melaporkan active untuk ONU yang dipastikan shutdown oleh CLI.
-                        $iface = SmartOltSupport::onuInterfaceId($slot, $port, (int) ($onu['onu_id'] ?? 0));
-                        $verified = $cliAdminStates[$iface] ?? null;
-                        if (($verified['admin_state'] ?? null) === 'disabled'
-                            && $verified['serial_number'] === OnuPreregisterService::normalizeSerial((string) ($onu['serial_number'] ?? ''))) {
-                            $onu['admin_state'] = 'disabled';
-                            $onu['admin_state_code'] = 2;
-                        }
-                    }
-
-                    return [...$onu, 'customer_name' => SmartOltSupport::customerNameFromOnu($onu)];
-                },
+                fn (array $onu): array => [
+                    ...OnuDiscoveryState::verifiedAdminState($onu, $slot, $port, $cliAdminStates, $isEpon),
+                    'customer_name' => SmartOltSupport::customerNameFromOnu($onu),
+                ],
                 data_get($snapshot, 'onus', []),
             ),
             'rx_power' => data_get($snapshot, 'rx_power', []),
@@ -2908,55 +2899,12 @@ class SmartOltController extends Controller
 
         return [
             'ok' => (bool) data_get($snapshot, 'ok', false),
-            'onus' => $this->withRegistrations($onus, $inventory['port_onus'] ?? [], $snapshot['cli_admin_states'] ?? []),
+            'onus' => OnuDiscoveryState::withRegistrations($onus, $inventory['port_onus'] ?? [], $snapshot['cli_admin_states'] ?? []),
             'count' => data_get($snapshot, 'count', 0),
             'latency_ms' => data_get($snapshot, 'latency_ms'),
             'error' => data_get($snapshot, 'error'),
             'refreshed_at' => data_get($snapshot, 'refreshed_at'),
         ];
-    }
-
-    /**
-     * Cocokkan SN discovery dengan registrasi ONU pada OLT ini serta tandai posisi yang disable.
-     * Satu SN bisa punya beberapa posisi setelah operasi Salin ONU.
-     *
-     * @param  array<int, array<string, mixed>>  $discovered
-     * @param  array<string, array<string, mixed>>  $ports
-     * @param  array<string, array{serial_number:string, admin_state:string}>  $cliAdminStates
-     * @return array<int, array<string, mixed>>
-     */
-    private function withRegistrations(array $discovered, array $ports, array $cliAdminStates): array
-    {
-        $gpon = UnconfiguredOnuDiscovery::matchingRegistrations($discovered, $ports);
-        $epon = UnconfiguredOnuDiscovery::matchingRegistrations($discovered, $ports, 'epon');
-
-        foreach ($discovered as &$onu) {
-            $serial = OnuPreregisterService::normalizeSerial((string) ($onu['serial_number'] ?? ''));
-            $onu['registered'] = false;
-            $onu['disabled_registrations'] = [];
-            if (($onu['pon_type'] ?? null) === 'epon') {
-                $onu['registered'] = ! empty($epon[$serial]);
-
-                continue;
-            }
-
-            foreach ($gpon[$serial] ?? [] as $entry) {
-                $iface = SmartOltSupport::onuInterfaceId($entry['slot'], $entry['port'], $entry['onu_id']);
-                $live = $cliAdminStates[$iface] ?? null;
-                if ($live !== null && $live['serial_number'] !== $serial) {
-                    continue;
-                }
-
-                $onu['registered'] = true;
-                $state = $live['admin_state'] ?? $entry['admin_state'];
-                if ($state === 'disabled') {
-                    unset($entry['admin_state']);
-                    $onu['disabled_registrations'][] = $entry;
-                }
-            }
-        }
-
-        return $discovered;
     }
 
     /**

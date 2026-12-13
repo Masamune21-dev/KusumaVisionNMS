@@ -7,6 +7,7 @@ import '../../core/widgets/kv_art.dart';
 import '../../core/widgets/glass_card.dart';
 import '../../core/widgets/pulse_logo.dart';
 import '../../theme/app_theme.dart';
+import '../../core/providers.dart';
 import 'auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -38,6 +39,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
+    final changeServer = ref.watch(changeServerProvider);
     final t = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -132,6 +134,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           begin: 0.14,
                           curve: AppMotion.enter,
                         ),
+                    if (changeServer != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        ref.watch(serverApiUrlProvider),
+                        textAlign: TextAlign.center,
+                        style: t.bodySmall?.copyWith(color: AppColors.muted),
+                      ),
+                      TextButton(
+                        onPressed: auth.busy ? null : changeServer,
+                        child: const Text('Ubah server'),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     Text('PT Berkah Media Kusuma Vision',
                             style: t.labelSmall?.copyWith(color: AppColors.faint))

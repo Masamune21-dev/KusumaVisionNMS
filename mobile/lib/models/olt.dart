@@ -101,12 +101,14 @@ class OltDetail {
     required this.sysUptime,
     required this.ports,
     required this.capabilities,
+    this.canWriteSystemName = false,
   });
 
   final OltSummary summary;
   final String? sysName, sysDescr, sysUptime;
   final List<OltPort> ports;
   final Map<String, dynamic> capabilities;
+  final bool canWriteSystemName;
 
   bool cap(String key) => J.asBool(capabilities[key]);
 
@@ -121,6 +123,7 @@ class OltDetail {
           .map((e) => OltPort.fromJson(e as Map<String, dynamic>))
           .toList(),
       capabilities: (j['capabilities'] ?? {}) as Map<String, dynamic>,
+      canWriteSystemName: J.asBool(j['can_write_system_name']),
     );
   }
 }

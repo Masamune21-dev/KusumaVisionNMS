@@ -42,7 +42,17 @@ class _OdpListScreenState extends ConsumerState<OdpListScreen> {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(backgroundColor: Colors.transparent, title: const Text('ODP')),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: const Text('ODP'),
+        actions: [
+          IconButton(
+            tooltip: 'Inventaris FTTH',
+            onPressed: () => context.push('/ftth'),
+            icon: const Icon(LucideIcons.network),
+          ),
+        ],
+      ),
       body: KvBackdrop(
         intensity: 0.55,
         child: RefreshIndicator(

@@ -161,6 +161,22 @@ class OltSystemNameTest extends TestCase
         $this->assertNull($olt->fresh()->config_dirty_since);
     }
 
+    public function test_api_returns_verified_sys_name_to_authorized_staff(): void
+    {
+        $olt = $this->olt('C320');
+        $this->snmp('C320', 'OLT-UJI-ANDROID');
+        $this->mock(ZteCliProvisioningExecutor::class)->shouldReceive('execute')->once()->andReturn(['ok' => true]);
+
+        $this->actingAs(User::factory()->admin()->create(), 'sanctum')
+            ->getJson("/api/v1/olts/{$olt->id}")
+            ->assertOk()
+            ->assertJsonPath('data.can_write_system_name', true);
+        $this->putJson("/api/v1/olts/{$olt->id}/system-name", ['sys_name' => 'OLT-UJI-ANDROID'])
+            ->assertOk()
+            ->assertJsonPath('data.sys_name', 'OLT-UJI-ANDROID')
+            ->assertJsonPath('data.changed', true);
+    }
+
     private function olt(string $model, array $attributes = []): SnmpOlt
     {
         return SnmpOlt::create([

@@ -24,6 +24,7 @@ class Onu {
     required this.portRoute,
     this.odpId,
     this.odpName,
+    this.canManageAcs = false,
   });
 
   final int oltId;
@@ -41,6 +42,7 @@ class Onu {
   /// ODP tempat ONU ini tersambung (null = belum dikaitkan ke ODP mana pun).
   final int? odpId;
   final String? odpName;
+  final bool canManageAcs;
 
   /// Judul tampilan: nama pelanggan → SN → interface.
   String get title {
@@ -126,5 +128,6 @@ class Onu {
         portRoute: J.asStrN(j['port_route']),
         odpId: J.asIntN(j['odp_id']),
         odpName: J.asStrN(j['odp_name']),
+        canManageAcs: J.asBool(j['can_manage_acs']),
       );
 }

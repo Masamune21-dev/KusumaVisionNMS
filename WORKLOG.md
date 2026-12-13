@@ -1,5 +1,17 @@
 # Worklog
 
+## 2026-12-13 — Changed — APK NMS publik 1.9.0+30
+
+- APK umum menerima alamat HTTPS NMS pada layar awal. Ganti server dari
+  layar login dan buat sesi baru. Build khusus tetap dapat mengunci URL API.
+- Tambahkan lapisan dan inventaris FTTH di Android, termasuk port, core,
+  penelusuran jalur, titik sambung, dan catatan lapangan.
+- Satukan hasil discovery web dan API untuk filter registrasi, tautan posisi
+  Terdaftar · Disable, dan koreksi Admin berdasarkan SN serta posisi ONU.
+  Tambahkan edit sysName C300/C320 terverifikasi SNMP dan layar GenieACS
+  sesuai izin server.
+- Build web, 1.051 tes Laravel, Flutter Analyze, dan 32 tes Flutter lulus.
+
 ## 2026-12-13 — Changed — Versi rilis publik 2.1.0
 
 - Selaraskan versi bawaan aplikasi dan badge README Indonesia dan Inggris

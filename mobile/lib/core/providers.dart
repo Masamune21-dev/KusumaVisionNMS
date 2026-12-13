@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -16,11 +17,17 @@ const kSecureStorage = FlutterSecureStorage(
 
 final secureStoreProvider = Provider<SecureStore>((ref) => SecureStore(kSecureStorage));
 
+final serverApiUrlProvider = Provider<String>((ref) => Env.apiBaseUrl);
+final changeServerProvider = Provider<VoidCallback?>((ref) => null);
+
 /// Dio terkonfigurasi: base URL, header JSON, Bearer token dari AuthController,
 /// dan penanganan 401 (paksa logout).
 final dioProvider = Provider<Dio>((ref) {
+  final baseUrl = ref.watch(serverApiUrlProvider);
+  final origin = Uri.tryParse(baseUrl);
   final dio = Dio(BaseOptions(
-    baseUrl: Env.apiBaseUrl,
+    baseUrl: baseUrl,
+    followRedirects: false,
     connectTimeout: const Duration(seconds: 15),
     receiveTimeout: const Duration(seconds: 120), // aksi telnet sinkron (Fase 5) bisa lama
     headers: {'Accept': 'application/json'},
@@ -29,7 +36,7 @@ final dioProvider = Provider<Dio>((ref) {
   dio.interceptors.add(InterceptorsWrapper(
     onRequest: (options, handler) {
       final token = ref.read(authControllerProvider).token;
-      if (token != null && token.isNotEmpty) {
+      if (token != null && token.isNotEmpty && origin != null && origin.hasAuthority && options.uri.hasAuthority && options.uri.origin == origin.origin) {
         options.headers['Authorization'] = 'Bearer $token';
       }
       handler.next(options);
@@ -43,6 +50,7 @@ final dioProvider = Provider<Dio>((ref) {
     },
   ));
 
+  ref.onDispose(() => dio.close(force: true));
   return dio;
 });
 

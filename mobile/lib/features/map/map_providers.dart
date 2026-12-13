@@ -19,6 +19,7 @@ final mapOltFilterProvider = StateProvider<int?>((ref) => null);
 /// Lapisan yang ditampilkan.
 final mapShowOnusProvider = StateProvider<bool>((ref) => true);
 final mapShowOdpsProvider = StateProvider<bool>((ref) => true);
+final mapShowFtthProvider = StateProvider<bool>((ref) => true);
 
 /// Permintaan "buka peta di titik ini" dari layar lain (mis. tombol Lihat di
 /// Peta pada detail ODP). Dipakai lewat state, bukan query URL, karena tab peta

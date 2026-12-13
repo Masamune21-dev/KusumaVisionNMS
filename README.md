@@ -59,7 +59,7 @@ A web-based FTTH network management platform for operating **ZTE C300/C320/C600*
 - **TR-069 / GenieACS bridge (optional)** — connect an existing GenieACS server through its NBI to link every ONU to its TR-069 device (exact serial, PON MAC within ±1, or pinned by hand), show an **ACS badge** with the PPPoE username and management IP in the ONU tables, list the **devices actually connected** behind an ONU (active clients only — the raw `Hosts` table is a DHCP lease list, not a presence list), and **change the WiFi SSID and password** from the dashboard or the REST API. A manual pin stores the ONU's *identity*, not its slot/port, so a pairing follows an ONU moved to another port and is released when the ONU is swapped for a new unit. Admins and operators only. The GenieACS NBI has no authentication of its own — keep it on a private network, never on the internet.
 - **Interface** — **dark / light / follow-system themes** (also on the login page), grouped sidebar, consistent buttons, dialogs and badges, bilingual (Indonesian / English) — including error messages returned by the server.
 - **Administration** — RBAC (admin / operator / partner / demo; partners cannot change the connection settings of shared OLTs or open their CLI), immutable audit log, CSV and PDF reports, scheduled OLT config backups plus save-to-OLT-memory for all vendors, and a **REST API v1** for integration.
-- **Android app (1.8.5)** — monitoring (including port descriptions), ONU status with the reason it went down (LOS / Dying Gasp / …), ONU registration, reboot/rename, ODP & map, dark/light themes, and alarms with push notifications that open the affected ONU; push stops as soon as the phone logs out ([`mobile/`](mobile/), Flutter).
+- **Android app (1.9.0)** — server setup on first launch, FTTH map and inventory, ONU discovery with registration filters and confirmed admin status, ZTE C300/C320 hostname editing, and optional GenieACS and push notifications ([`mobile/`](mobile/), Flutter).
 
 **Stack:** Laravel 12 (PHP 8.3) + Vue 3/Inertia + TailwindCSS · PostgreSQL + Redis · Go SNMP poller · SNMP v1/v2c + Telnet CLI · Flutter (Android).
 
@@ -126,7 +126,7 @@ The script is idempotent and safe to re-run. Verify with `bash scripts/check-req
 
 > 📖 Minimum specs, step-by-step manual installation, and troubleshooting: **[`docs/INSTALL.md`](docs/INSTALL.md)**.
 > 🔒 Serving it over **HTTPS** (certbot, Cloudflare, Cloudflare Tunnel, Docker): **[`docs/HTTPS.md`](docs/HTTPS.md)** (Indonesian).
-> **Android app (APK)**: the APK is built for your own server — set `API_BASE_URL` when building it ([`docs/BUILD_APK.md`](docs/BUILD_APK.md)). Once an admin places the build on the server, users can download it from `https://<host>/downloads/kusumavision-nms.apk` (also linked from **Settings → General**).
+> **Android app (APK)**: enter your NMS server address in the app on first launch ([`docs/BUILD_APK.md`](docs/BUILD_APK.md)). Once an admin places the build on the server, users can download it from `https://<host>/downloads/kusumavision-nms.apk` (also linked from **Settings → General**).
 
 ### Upgrading
 

@@ -1,21 +1,24 @@
 # KusumaVision NMS — Aplikasi Android (Flutter)
 
-Aplikasi pendamping (versi **1.8.5+29**) untuk memonitor & memprovisioning OLT/ONU FTTH dari HP,
+Aplikasi pendamping (versi **1.9.0+30**) untuk memonitor & memprovisioning OLT/ONU FTTH dari HP,
 mengonsumsi **REST API v1** KusumaVision NMS (`/api/v1`, lihat `../docs/API.md`). Cara memakainya
 dijelaskan di bab "Aplikasi Android" panduan pengguna PDF (`../docs/panduan/`).
 
 ## Fitur
 
-- **Login** akun NMS (Sanctum bearer token, disimpan di Keystore Android).
+- **Login** akun NMS (Sanctum bearer token, disimpan di Keystore Android). APK umum menerima
+  alamat HTTPS server saat pertama dibuka.
 - **Dashboard** ringkasan OLT/ONU/alarm + persentase online; navigasi bawah Dashboard · OLT · ODP · Peta · Akun.
 - **Pencarian global** (OLT, SN ONU, nama pelanggan) dengan deep-link.
 - **Inventory OLT** (ZTE, C-Data, HiOSO) → detail OLT → daftar port (+ deskripsi) → **ONU per port** →
   **detail ONU** (RX power berwarna, status beserta sebab down: LOS / Dying Gasp / …).
-- **Unconfigured ONU** + discovery live + **Registrasi ONU** (ZTE, mode dasar: preview script → eksekusi,
-  ODP opsional).
+- **Unconfigured ONU** dengan filter kandidat dan registrasi, penanda Terdaftar · Disable, serta
+  koreksi status Admin GPON sesuai hasil CLI. Registrasi ZTE mendukung pratinjau skrip dan ODP opsional.
+- **ZTE C300/C320** mendukung edit sysName dengan verifikasi SNMP. **GenieACS** menampilkan
+  perangkat klien dan pengaturan Wi-Fi sesuai izin dan konfigurasi server.
 - **Aksi ONU**: reboot, ubah nama, hapus — mengikuti kapabilitas OLT & peran (demo hanya melihat).
-- **ODP** (daftar, cari, filter OLT, detail berisi ONU, foto dokumentasi, warna pin) & **Peta** ONU/ODP
-  (baca-saja; pin & CRUD ODP tetap di web).
+- **Inventaris dan peta FTTH** menampilkan ONU, ODP, OTB, ODC, kabel, titik sambung, dan catatan lapangan.
+  Buka detail perangkat, port, core, serta penelusuran jalur untuk pemeriksaan di lapangan.
 - **Alarm** dengan filter severity; **notifikasi push FCM** saat alarm naik/turun (deep-link ke ONU/OLT
   terkait), berhenti begitu ponsel logout.
 - **Akun**: tema Gelap / Terang / Ikuti sistem, tes push, logout.
@@ -32,13 +35,12 @@ firebase_core/messaging + flutter_local_notifications · Material 3 dark-glass (
 > Bagian di bawah mengasumsikan toolchain sudah terpasang.
 
 ```bash
-# dari root repo
-# WAJIB: alamat API server NMS Anda sendiri (tanpa nilai bawaan)
-API_BASE_URL=https://nms.domain-anda.com/api/v1 bash bin/build-apk.sh
+# dari root repo, untuk APK umum
+bash bin/build-apk.sh
 # atau manual:
 cd mobile
 flutter pub get
-flutter build apk --release --dart-define=API_BASE_URL=https://<host>/api/v1
+flutter build apk --release
 ```
 
 APK: skrip menghasilkan `app-arm64-v8a-release.apk` + `app-armeabi-v7a-release.apk` (split per ABI) dan
@@ -46,8 +48,8 @@ menyalinnya ke `public/downloads/kusumavision-nms.apk` / `kusumavision-nms-arm32
 menghasilkan `app-release.apk` universal. Semua di `mobile/build/app/outputs/flutter-apk/`.
 **Bump `version:` di `pubspec.yaml` tiap rilis** — `versionCode` yang sama ditolak Android saat update.
 
-APK yang dibangun tanpa `--dart-define=API_BASE_URL` sengaja tidak punya alamat bawaan (`lib/core/env.dart`)
-dan hanya menampilkan pesan "alamat server belum diatur" — tidak pernah menghubungi server orang lain.
+Build khusus dapat memakai `API_BASE_URL=https://nms.domain-anda.com/api/v1 bash bin/build-apk.sh`.
+Gunakan backend yang menyertakan paket Android terbaru untuk filter ONU, koreksi status Admin, dan edit sysName.
 
 ## Firebase (FCM)
 

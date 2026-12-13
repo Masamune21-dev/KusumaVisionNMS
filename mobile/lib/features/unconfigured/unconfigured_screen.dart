@@ -25,26 +25,40 @@ class UnconfiguredScreen extends ConsumerStatefulWidget {
   ConsumerState<UnconfiguredScreen> createState() => _UnconfiguredScreenState();
 }
 
+enum _RegistrationFilter {
+  all('Semua'),
+  newCandidate('Kandidat Baru'),
+  registered('Sudah Terdaftar');
+
+  const _RegistrationFilter(this.label);
+  final String label;
+}
+
 class _UnconfiguredScreenState extends ConsumerState<UnconfiguredScreen> {
   bool _busy = false;
+  _RegistrationFilter _filter = _RegistrationFilter.all;
 
   Future<void> _discover() async {
     setState(() => _busy = true);
     try {
       final res = await ref.read(nmsApiProvider).refreshUnconfigured(widget.oltId);
+      if (!mounted) return;
       ref.invalidate(unconfiguredProvider(widget.oltId));
+      ref.invalidate(portOnusProvider);
+      ref.invalidate(onuDetailProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Discovery selesai: ${res['count'] ?? 0} ONU ditemukan.'),
-          backgroundColor: AppColors.success.withValues(alpha: 0.9),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Discovery selesai: ${res['count'] ?? 0} ONU ditemukan.'),
+            backgroundColor: AppColors.success.withValues(alpha: 0.9),
+          ),
+        );
       }
     } on ApiException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e.message),
-          backgroundColor: AppColors.danger.withValues(alpha: 0.9),
-        ));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message), backgroundColor: AppColors.danger.withValues(alpha: 0.9)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -73,45 +87,69 @@ class _UnconfiguredScreenState extends ConsumerState<UnconfiguredScreen> {
       body: KvBackdrop(
         intensity: 0.5,
         child: RefreshIndicator(
-        onRefresh: () async => ref.refresh(unconfiguredProvider(widget.oltId).future),
-        child: AsyncView<({List<Map<String, dynamic>> onus, bool ok, String? refreshedAt})>(
-          value: data,
-          onRetry: () => ref.refresh(unconfiguredProvider(widget.oltId)),
-          data: (res) {
-            if (res.onus.isEmpty) {
-              return ListView(
-                children: const [
-                  SizedBox(height: 80),
-                  EmptyState(
-                    message: 'Tidak ada ONU unconfigured.\nTekan tombol refresh untuk discovery live.',
-                    art: KvArt.clear,
-                  ),
-                ],
-              );
-            }
-            return AnimationLimiter(
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                itemCount: res.onus.length + 1,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (_, i) {
-                  if (i == 0) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text('${res.onus.length} ONU · refresh ${Fmt.relative(res.refreshedAt)}',
-                          style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+          onRefresh: () async => ref.refresh(unconfiguredProvider(widget.oltId).future),
+          child: AsyncView<({List<Map<String, dynamic>> onus, bool ok, String? refreshedAt})>(
+            value: data,
+            onRetry: () => ref.refresh(unconfiguredProvider(widget.oltId)),
+            data: (res) {
+              if (res.onus.isEmpty) {
+                return ListView(
+                  children: const [
+                    SizedBox(height: 80),
+                    EmptyState(
+                      message: 'Tidak ada ONU unconfigured.\nTekan tombol refresh untuk discovery live.',
+                      art: KvArt.clear,
+                    ),
+                  ],
+                );
+              }
+              final hasRegistrationStatus = res.onus.any((row) => row['registered'] is bool);
+              final rows = switch (hasRegistrationStatus ? _filter : _RegistrationFilter.all) {
+                _RegistrationFilter.all => res.onus,
+                _RegistrationFilter.newCandidate => res.onus.where((row) => row['registered'] == false).toList(),
+                _RegistrationFilter.registered => res.onus.where((row) => row['registered'] == true).toList(),
+              };
+              return AnimationLimiter(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  itemCount: rows.isEmpty ? 2 : rows.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, index) {
+                    if (index == 0) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (hasRegistrationStatus)
+                            DropdownButtonFormField<_RegistrationFilter>(
+                              initialValue: _filter,
+                              decoration: const InputDecoration(labelText: 'Status Registrasi'),
+                              items: [
+                                for (final filter in _RegistrationFilter.values)
+                                  DropdownMenuItem(value: filter, child: Text(filter.label)),
+                              ],
+                              onChanged: (filter) => setState(() => _filter = filter ?? _RegistrationFilter.all),
+                            ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${rows.length} ONU · refresh ${Fmt.relative(res.refreshedAt)}',
+                            style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+                          ),
+                        ],
+                      );
+                    }
+                    if (rows.isEmpty) {
+                      return const EmptyState(message: 'Tidak ada ONU untuk filter ini.', art: KvArt.clear);
+                    }
+                    return staggeredItem(
+                      index,
+                      _UnconfiguredCard(oltId: widget.oltId, data: rows[index - 1], canRegister: canWrite),
                     );
-                  }
-                  return staggeredItem(
-                    i,
-                    _UnconfiguredCard(oltId: widget.oltId, data: res.onus[i - 1], canRegister: canWrite),
-                  );
-                },
-              ),
-            );
-          },
+                  },
+                ),
+              );
+            },
+          ),
         ),
-      ),
       ),
     );
   }
@@ -129,6 +167,8 @@ class _UnconfiguredCard extends StatelessWidget {
     final slot = J.asIntN(data['slot']);
     final port = J.asIntN(data['port']);
     final model = J.asStrN(data['model']) ?? J.asStrN(data['type_name']);
+    final registered = data['registered'] == true;
+    final disabled = (data['disabled_registrations'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
 
     return GlassCard(
       child: Row(
@@ -149,16 +189,24 @@ class _UnconfiguredCard extends StatelessWidget {
                 Text(sn, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                 const SizedBox(height: 3),
                 Text(
-                  [
-                    if (slot != null && port != null) 'Port $slot/$port',
-                    if (model != null) model,
-                  ].join(' · '),
+                  [if (slot != null && port != null) 'Port $slot/$port', if (model != null) model].join(' · '),
                   style: TextStyle(color: AppColors.muted, fontSize: 12),
                 ),
+                if (registered)
+                  Text(
+                    disabled.isEmpty ? 'Sudah Terdaftar' : 'Terdaftar · Disable',
+                    style: TextStyle(color: AppColors.warning, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                for (final entry in disabled)
+                  TextButton(
+                    onPressed: () =>
+                        context.push('/olts/$oltId/ports/${entry['slot']}/${entry['port']}?focus=${entry['onu_id']}'),
+                    child: Text("Slot ${entry['slot']} Port ${entry['port']} · ONU ID ${entry['onu_id']}"),
+                  ),
               ],
             ),
           ),
-          if (canRegister)
+          if (canRegister && disabled.isEmpty)
             FilledButton(
               onPressed: () {
                 final q = <String, String>{

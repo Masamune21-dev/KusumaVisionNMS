@@ -13,6 +13,7 @@ use App\Services\Snmp\OltSnmpClient;
 use App\Services\Zte\Epon\ZteEponInventoryService;
 use App\Services\Zte\UnconfiguredOnuDiscovery;
 use App\Services\ZteRemoteOnuService;
+use App\Support\OnuDiscoveryState;
 use App\Support\SmartOltSupport;
 use App\Support\ZteEpon;
 use Illuminate\Http\JsonResponse;
@@ -247,7 +248,11 @@ class OnuActionController extends Controller
             'data' => [
                 'ok' => (bool) $result['ok'],
                 'count' => $result['count'] ?? 0,
-                'onus' => $result['onus'] ?? [],
+                'onus' => OnuDiscoveryState::withRegistrations(
+                    $result['onus'] ?? [],
+                    data_get($olt->last_test_result, 'port_onus', []),
+                    $result['cli_admin_states'] ?? [],
+                ),
                 'error' => $result['error'] ?? null,
                 'refreshed_at' => $result['refreshed_at'],
             ],

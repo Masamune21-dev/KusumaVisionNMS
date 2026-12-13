@@ -302,6 +302,7 @@ Semua path relatif terhadap `/api/v1`. Nama rute (`api.*`) dipakai test & `route
 |--------|------|-----------|--------|
 | POST   | `/olts/{olt}/register/preview` | `api.olts.register.preview` | Preview script CLI, tanpa menyentuh OLT (§3.13) |
 | POST   | `/olts/{olt}/register` | `api.olts.register` | Registrasi ONU ZTE (`execute` bool) (§3.13) |
+| PUT    | `/olts/{olt}/system-name` | `api.olts.system-name.update` | Terapkan `sys_name` ZTE C300/C320 dan verifikasi lewat SNMP. Detail OLT memberi flag `can_write_system_name`. |
 | POST   | `/olts/{olt}/unconfigured/refresh` | `api.olts.unconfigured.refresh` | Discovery unconfigured live, ZTE-only (§3.12) |
 | POST   | `/olts/{olt}/ports/{slot}/{port}/refresh` | `api.olts.port.refresh` | Re-scan ONU 1 port, semua family (§3.14) |
 | POST   | `/olts/{olt}/onus/{slot}/{port}/{onuId}/reboot` | `api.olts.onu.reboot` | Reboot ONU (§3.14) |
@@ -795,6 +796,11 @@ terpisah). Hasilnya data navigasi terstruktur, bukan URL web:
 ```
 
 ### 3.12. ONU per port & ONU unconfigured
+
+Daftar dan Refresh Discovery menyertakan `registered` dan `disabled_registrations` pada tiap ONU.
+Setiap posisi disable memuat `slot`, `port`, dan `onu_id`. API daftar dan detail ONU per port
+memakai hasil verifikasi CLI untuk status Admin saat serial dan posisi masih cocok.
+
 
 - `GET /olts/{olt}/ports/{slot}/{port}/onus` — ONU satu PON port dari snapshot
   `last_test_result.port_onus.{slot}_{port}`; `data` = daftar ONU bentuk §3.4 (urut `onu_id`),

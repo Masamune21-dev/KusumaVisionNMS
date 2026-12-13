@@ -5,7 +5,9 @@ import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kusumavision_nms/core/icons.dart';
 
+import '../../core/api/api_exception.dart';
 import '../../core/format.dart';
+import '../../core/providers.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/kv_art.dart';
 import '../../core/widgets/glass_card.dart';
@@ -131,6 +133,22 @@ class _Body extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _kv('IP', s.ip, mono: true),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('sysName'),
+                  subtitle: Text(detail.sysName ?? '—'),
+                  trailing: detail.canWriteSystemName
+                      ? IconButton(
+                          tooltip: 'Edit sysName',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (_) => _SystemNameDialog(detail: detail),
+                          ),
+                        )
+                      : null,
+                ),
                 if (detail.sysDescr != null) _kv('Deskripsi', detail.sysDescr!),
                 if (detail.sysUptime != null) _kv('Uptime', detail.sysUptime!, mono: true),
                 _kv('Terakhir polling', Fmt.relative(s.lastPolledAt)),
@@ -270,4 +288,76 @@ class _PortRow extends StatelessWidget {
       ),
     );
   }
+}
+
+
+class _SystemNameDialog extends ConsumerStatefulWidget {
+  const _SystemNameDialog({required this.detail});
+
+  final OltDetail detail;
+
+  @override
+  ConsumerState<_SystemNameDialog> createState() => _SystemNameDialogState();
+}
+
+class _SystemNameDialogState extends ConsumerState<_SystemNameDialog> {
+  late final _name = TextEditingController(text: widget.detail.sysName);
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    if (!RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,30}[A-Za-z0-9])?$').hasMatch(name)) {
+      setState(() => _error = 'Gunakan 1–32 karakter. Awali dan akhiri dengan huruf atau angka.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(nmsApiProvider).updateOltSystemName(widget.detail.summary.id, name);
+      if (!mounted) return;
+      ref.invalidate(oltDetailProvider(widget.detail.summary.id));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('sysName terverifikasi lewat SNMP.')));
+      Navigator.of(context).pop();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error.message;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: AlertDialog(
+      scrollable: true,
+      title: const Text('Edit sysName'),
+      content: TextField(
+        controller: _name,
+        enabled: !_busy,
+        maxLength: 32,
+        decoration: InputDecoration(
+          labelText: 'sysName',
+          errorText: _error,
+          errorMaxLines: 3,
+          helperText: 'Simpan Config atau auto-save agar nama bertahan setelah reboot.',
+          helperMaxLines: 3,
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('Batal')),
+        FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Memverifikasi…' : 'Terapkan')),
+      ],
+    ),
+  );
 }

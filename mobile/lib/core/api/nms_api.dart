@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../../models/alarm.dart';
+import '../../models/ftth.dart';
 import '../../models/map_data.dart';
 import '../../models/odp.dart';
 import '../../models/olt.dart';
@@ -86,6 +89,19 @@ class NmsApi {
         ),
       );
 
+  Future<FtthPage> ftthInventory(FtthKind kind, int page) => _run(
+    () => _dio.get(kind.listPath, queryParameters: {'page': page, 'per_page': 50}),
+    (d) => (
+      items: (d['data'] as List).cast<Map<String, dynamic>>().map((row) => FtthAsset(kind, row)).toList(),
+      lastPage: d['meta']?['last_page'] as int? ?? 1,
+    ),
+  );
+
+  Future<Map<String, dynamic>> ftthDetail(FtthKind kind, int id) => _run(
+    () => _dio.get('${kind.detailPath}/$id'),
+    (d) => (kind == FtthKind.cable ? d : d['data']) as Map<String, dynamic>,
+  );
+
   // ---- Read ----------------------------------------------------------------
 
   Future<DashboardSummary> summary() => _run(
@@ -105,6 +121,11 @@ class NmsApi {
         (d) => OltDetail.fromJson(d['data'] as Map<String, dynamic>),
       );
 
+  Future<String> updateOltSystemName(int id, String name) => _run(
+    () => _dio.put('/olts/$id/system-name', data: {'sys_name': name}),
+    (d) => d['data']['sys_name'] as String,
+  );
+
   Future<({List<Onu> onus, String? refreshedAt})> portOnus(int oltId, int slot, int port) => _run(
         () => _dio.get('/olts/$oltId/ports/$slot/$port/onus'),
         (d) => (
@@ -119,6 +140,46 @@ class NmsApi {
         () => _dio.get('/olts/$oltId/onus/$slot/$port/$onuId'),
         (d) => Onu.fromJson(d['data'] as Map<String, dynamic>),
       );
+
+  Future<Uint8List> photo(String url) async {
+    final origin = Uri.parse(_dio.options.baseUrl);
+    final target = origin.resolve(url);
+    if (!origin.hasAuthority || !target.hasAuthority || target.origin != origin.origin) {
+      throw ApiException('Alamat foto berbeda dari server NMS.');
+    }
+    return _run(
+      () => _dio.getUri<List<int>>(target, options: Options(responseType: ResponseType.bytes)),
+      (data) => Uint8List.fromList(data as List<int>),
+    );
+  }
+
+  Future<({List<Map<String, dynamic>> hosts, List<({int index, String ssid, String? security})> networks})> acsClients(
+    int olt, int slot, int port, int onu,
+  ) => _run(
+    () => _dio.get('/olts/$olt/onus/$slot/$port/$onu/acs-clients'),
+    (d) => (
+      hosts: (d['hosts'] as List? ?? const []).cast<Map<String, dynamic>>(),
+      networks: [
+        for (final network in (d['wifi_networks'] as List? ?? const []).whereType<Map<String, dynamic>>())
+          if (int.tryParse('${network['index']}') case final index? when index >= 1 && index <= 8)
+            (
+              index: index,
+              ssid: (network['ssid'] as String?) ?? '',
+              security: (network['security'] as String?) == 'N/A' ? null : network['security'] as String?,
+            ),
+      ],
+    ),
+  );
+
+  Future<void> updateAcsWifi(int olt, int slot, int port, int onu, int index, String ssid, String password, {String? security}) => _run(
+    () => _dio.post('/olts/$olt/onus/$slot/$port/$onu/acs-wifi', data: {
+      'wlan_index': index,
+      'ssid': ssid,
+      'password': password,
+      if (security != null) 'security_mode': security,
+    }),
+    (_) {},
+  );
 
   Future<({List<Map<String, dynamic>> onus, bool ok, String? refreshedAt})> unconfigured(int oltId) =>
       _run(

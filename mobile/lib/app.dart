@@ -24,6 +24,7 @@ class _KusumaVisionAppState extends ConsumerState<KusumaVisionApp> with WidgetsB
     WidgetsBinding.instance.addObserver(this);
     // Pasang listener notifikasi & deep-link setelah frame pertama.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       ref.read(fcmServiceProvider).wireHandlers(ref.read(routerProvider));
     });
   }

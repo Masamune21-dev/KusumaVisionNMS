@@ -15,6 +15,7 @@ import '../../models/onu.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_controller.dart';
 import 'onu_detail_parts.dart';
+import 'acs_screen.dart';
 
 class OnuDetailScreen extends ConsumerStatefulWidget {
   const OnuDetailScreen({
@@ -206,6 +207,17 @@ class _OnuDetailScreenState extends ConsumerState<OnuDetailScreen> {
                       ),
                     ),
                   ],
+                  if (o.canManageAcs)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => OnuAcsScreen(onu: _arg),
+                        )),
+                        icon: const Icon(Icons.wifi),
+                        label: const Text('Perangkat terhubung dan Wi-Fi'),
+                      ),
+                    ),
                   const SizedBox(height: 18),
                   seq(4, SectionTitle('Info teknis', icon: LucideIcons.info)),
                   seq(4, OnuFactGrid(facts: onuFacts(o))),

@@ -1,13 +1,16 @@
-/// Konfigurasi runtime yang diberikan saat build via `--dart-define`.
-///
-/// Contoh:
-///   flutter build apk --release \
-///     --dart-define=API_BASE_URL=https://nms.domain-anda.com/api/v1
+/// APK umum meminta alamat HTTPS saat pertama dibuka. Build khusus dapat mengunci server.
 class Env {
-  /// Base URL REST API v1 (tanpa trailing slash). SENGAJA tanpa nilai bawaan: APK yang dibangun
-  /// tanpa `--dart-define=API_BASE_URL` harus berhenti dengan pesan jelas, bukan diam-diam
-  /// menghubungi server NMS milik orang lain.
   static const String apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
-  static bool get isConfigured => apiBaseUrl.trim().isNotEmpty;
+  static String? normalizeServerUrl(String value) {
+    final input = value.trim();
+    final uri = Uri.tryParse(input.contains('://') ? input : 'https://$input');
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.hasQuery || uri.hasFragment || input.contains(RegExp(r'[\s\\]'))) {
+      return null;
+    }
+
+    final path = uri.path.replaceFirst(RegExp(r'/+$'), '');
+    return uri.replace(path: path.endsWith('/api/v1') ? path : '$path/api/v1').toString();
+  }
 }

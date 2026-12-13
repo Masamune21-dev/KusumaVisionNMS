@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\SnmpOlt;
+use App\Support\OnuDiscoveryState;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -15,10 +16,15 @@ class UnconfiguredOnuController extends Controller
 {
     public function index(SnmpOlt $olt): JsonResponse
     {
-        $snapshot = data_get($olt->last_test_result ?? [], 'unconfigured_onus', []);
+        $inventory = $olt->last_test_result ?? [];
+        $snapshot = $inventory['unconfigured_onus'] ?? [];
 
         return response()->json([
-            'data' => data_get($snapshot, 'onus', []),
+            'data' => OnuDiscoveryState::withRegistrations(
+                $snapshot['onus'] ?? [],
+                $inventory['port_onus'] ?? [],
+                $snapshot['cli_admin_states'] ?? [],
+            ),
             'meta' => [
                 'olt_id' => $olt->id,
                 'ok' => (bool) data_get($snapshot, 'ok', false),

@@ -7,7 +7,6 @@ import 'package:kusumavision_nms/core/icons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/api/api_exception.dart';
-import '../../core/env.dart';
 import '../../core/fcm/fcm_service.dart';
 import '../../core/providers.dart';
 import '../../core/widgets/kv_art.dart';
@@ -180,7 +179,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                             _kv('Aplikasi', p?.appName ?? 'KusumaVision NMS'),
                             _kv('Versi', p == null ? '…' : '${p.version} (build ${p.buildNumber})', mono: true),
                             _kv('Package', p?.packageName ?? 'net.kusumavision.nms', mono: true, copyable: true),
-                            _kv('Server API', Env.apiBaseUrl, mono: true, copyable: true),
+                            _kv('Server API', ref.watch(serverApiUrlProvider), mono: true, copyable: true),
                           ],
                         );
                       },
